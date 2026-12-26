@@ -599,6 +599,19 @@ config GPIO_OMAP
 	help
 	  Say yes here to enable GPIO support for TI OMAP SoCs.
 
+config GPIO_PHYTIUM
+	tristate "Phytium PE2204 GPIO support"
+	depends on ARCH_PHYTIUM || COMPILE_TEST
+	depends on HAS_IOMEM
+	select GPIO_GENERIC
+	select GPIOLIB_IRQCHIP
+	default ARCH_PHYTIUM
+	help
+	  Say Y or M here to build support for the Phytium PE2204 on-chip
+	  GPIO controller. It reuses the generic MMIO GPIO library for line
+	  direction and value control along with per-pin or shared GICv3 SPI
+	  interrupt handling for onboard peripherals and expansion headers.
+
 config GPIO_PL061
 	tristate "PrimeCell PL061 GPIO support"
 	depends on ARM_AMBA || COMPILE_TEST

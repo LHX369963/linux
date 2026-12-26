@@ -502,6 +502,17 @@ config EDAC_TI
 	help
 	  Support for error detection and correction on the TI SoCs.
 
+config EDAC_PHYTIUM
+	tristate "Phytium PE2204 SoC RAS and DDR EDAC"
+	depends on ARCH_PHYTIUM || (COMPILE_TEST && 64BIT)
+	depends on OF || COMPILE_TEST
+	depends on HAS_IOMEM
+	help
+	  Support for error detection and reporting on the Phytium PE2204
+	  SoC, interconnect, on-chip SRAM, PCIe RAS, and DDR4 ECC error
+	  blocks. This driver reports hardware RAS and memory error events
+	  through the Linux EDAC subsystem.
+
 config EDAC_QCOM
 	tristate "QCOM EDAC Controller"
 	depends on ARCH_QCOM && QCOM_LLCC

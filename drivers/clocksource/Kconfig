@@ -835,4 +835,14 @@ choice
 
 endchoice
 
+config PHYTIUM_TIMER
+	bool "Phytium PE2204 Timer/Tacho timer driver"
+	depends on ARCH_PHYTIUM || COMPILE_TEST
+	depends on OF && OF_IRQ && HAS_IOMEM && COMMON_CLK
+	select TIMER_OF
+	default ARCH_PHYTIUM
+	help
+	  Enables general-purpose 64-bit clocksource and 32-bit clockevent
+	  support for the Phytium PE2204 Timer/Tacho hardware blocks.
+
 endmenu

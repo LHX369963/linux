@@ -1261,6 +1261,19 @@ config MFD_RETU
 	  Retu and Tahvo are a multi-function devices found on Nokia
 	  Internet Tablets (770, N800 and N810).
 
+config MFD_PHYTIUM_MIO
+	tristate "Phytium PE2204 Multi-function I/O (MIO) wrapper"
+	depends on ARCH_PHYTIUM || COMPILE_TEST
+	depends on OF && HAS_IOMEM
+	select RESET_CONTROLLER
+	default ARCH_PHYTIUM
+	help
+	  Select this option to enable support for the Phytium PE2204
+	  Multi-function I/O (MIO) block, which multiplexes an I2C/SMBus
+	  controller and a PL011-compatible UART, selects the active
+	  protocol from the enabled child node, and preserves protocol
+	  selection across peripheral resets.
+
 config MFD_PM8XXX
 	tristate "Qualcomm PM8xxx PMIC chips driver"
 	depends on ARM || HEXAGON || COMPILE_TEST

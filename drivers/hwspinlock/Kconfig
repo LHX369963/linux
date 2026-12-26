@@ -17,6 +17,17 @@ config HWSPINLOCK_OMAP
 
 	  If unsure, say N.
 
+config HWSPINLOCK_PHYTIUM
+	tristate "Phytium Hardware Spinlock device"
+	depends on ARCH_PHYTIUM || COMPILE_TEST
+	help
+	  Say y here to support the Phytium Hardware Spinlock device on
+	  Phytium PE2204 SoCs, providing hardware semaphores for
+	  synchronization across CPU clusters and management processors.
+
+	  To compile this driver as a module, choose M here: the module
+	  will be called phytium_hwspinlock.
+
 config HWSPINLOCK_QCOM
 	tristate "Qualcomm Hardware Spinlock device"
 	depends on ARCH_QCOM || COMPILE_TEST

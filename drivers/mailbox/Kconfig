@@ -72,6 +72,17 @@ config IMX_MBOX
 	help
 	  Mailbox implementation for i.MX Messaging Unit (MU).
 
+config PHYTIUM_MBOX
+	tristate "Phytium SoC Mailbox Support"
+	depends on ARCH_PHYTIUM || COMPILE_TEST
+	depends on HAS_IOMEM
+	default ARCH_PHYTIUM
+	help
+	  Say Y here to enable support for the Phytium SoC on-chip
+	  mailbox controller used on PE2204 platforms. It provides
+	  message transport channels between the ARM64 application
+	  cores and the system control processor for SCMI services.
+
 config PLATFORM_MHU
 	tristate "Platform MHU Mailbox"
 	depends on OF

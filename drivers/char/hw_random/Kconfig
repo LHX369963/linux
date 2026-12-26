@@ -244,6 +244,16 @@ config HW_RANDOM_PASEMI
 
 	  If unsure, say Y.
 
+config HW_RANDOM_PHYTIUM
+	tristate "Phytium Random Number Generator support"
+	depends on ARCH_PHYTIUM || COMPILE_TEST
+	depends on HAS_IOMEM
+	help
+	  This driver provides kernel-side support for the hardware
+	  true Random Number Generator integrated in Phytium PE2204
+	  SoCs. To compile this driver as a module, choose M here:
+	  the module will be called phytium-rng.
+
 config HW_RANDOM_VIRTIO
 	tristate "VirtIO Random Number Generator support"
 	depends on VIRTIO

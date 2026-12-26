@@ -485,6 +485,19 @@ config PINCTRL_PALMAS
 	  open drain configuration for the Palmas series devices like
 	  TPS65913, TPS80036 etc.
 
+config PINCTRL_PE2204
+	bool "Phytium PE2204 SoC pinctrl driver"
+	depends on OF && (ARCH_PHYTIUM || COMPILE_TEST)
+	depends on HAS_IOMEM
+	default ARCH_PHYTIUM
+	select PINMUX
+	select GENERIC_PINCONF
+	help
+	  Select this option to enable the dedicated pad controller driver for
+	  Phytium PE2204 SoCs, providing per-pad function multiplexing, pull-up
+	  and pull-down bias configuration, output drive strength control, GPIO
+	  range auto-muxing, and REG1 input/output delay calibration.
+
 config PINCTRL_PEF2256
 	tristate "Lantiq PEF2256 (FALC56) pin controller driver"
 	depends on OF && FRAMER_PEF2256
