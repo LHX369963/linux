@@ -139,9 +139,9 @@ static enum hrtimer_restart dw_mci_watchdog_fn(struct hrtimer *t)
 		    (host->wd_events == DW_MCI_WD_DATA_EVENTS &&
 		     (pending & (SDMMC_INT_DATA_OVER |
 				 DW_MCI_DATA_ERROR_FLAGS)))) {
-			dev_warn(host->dev,
-				 "Interrupt latency, state %d (watched %#lx)\n",
-				 host->state, host->wd_events);
+			dev_warn_ratelimited(host->dev,
+					     "Interrupt latency, state %d (watched %#lx)\n",
+					     host->state, host->wd_events);
 			hrtimer_forward_now(&host->wd_timer,
 					    ms_to_ktime(DW_MCI_WD_INFLIGHT_GRACE_MS));
 			spin_unlock_irqrestore(&host->irq_lock, irqflags);
@@ -315,6 +315,12 @@ static void dw_mci_init_debugfs(struct dw_mci *host)
 static bool dw_mci_ctrl_reset(struct dw_mci *host, u32 reset)
 {
 	u32 ctrl;
+
+	if (host->drv_data && host->drv_data->no_fifo_reset) {
+		reset &= ~SDMMC_CTRL_FIFO_RESET;
+		if (!reset)
+			return true;
+	}
 
 	ctrl = mci_readl(host, CTRL);
 	ctrl |= reset;
@@ -574,6 +580,22 @@ static void dw_mci_idmac_reset(struct dw_mci *host)
 	mci_writel(host, BMOD, bmod);
 }
 
+static void dw_mci_idmac_clear_own64(struct dw_mci *host)
+{
+	struct idmac_desc_64addr *p = host->sg_cpu;
+	int i;
+
+	if (!host->drv_data || !host->drv_data->idmac_clear_own ||
+	    host->use_dma != TRANS_MODE_IDMAC ||
+	    host->dma_64bit_address != 1 || !p || host->desc_num <= 0)
+		return;
+
+	for (i = 0; i < host->desc_num - 1 && p[i].des0; i++)
+		p[i].des0 = 0;
+
+	p[host->desc_num - 1].des0 = IDMAC_DES0_ER;
+}
+
 static void dw_mci_idmac_stop_dma(struct dw_mci *host)
 {
 	u32 temp;
@@ -589,6 +611,8 @@ static void dw_mci_idmac_stop_dma(struct dw_mci *host)
 	temp &= ~(SDMMC_IDMAC_ENABLE | SDMMC_IDMAC_FB);
 	temp |= SDMMC_IDMAC_SWRESET;
 	mci_writel(host, BMOD, temp);
+
+	dw_mci_idmac_clear_own64(host);
 }
 
 static void dw_mci_dmac_complete_dma(void *arg)
@@ -606,6 +630,10 @@ static void dw_mci_dmac_complete_dma(void *arg)
 				    data->sg_len,
 				    DMA_FROM_DEVICE);
 
+	if (data && host->drv_data && host->drv_data->complete_dma_read)
+		host->drv_data->complete_dma_read(host, data);
+
+	dw_mci_idmac_clear_own64(host);
 	host->dma_ops->cleanup(host);
 
 	/*
@@ -796,6 +824,9 @@ static int dw_mci_idmac_start_dma(struct dw_mci *host, unsigned int sg_len)
 	u32 temp;
 	int ret;
 
+	if (host->drv_data && host->drv_data->prepare_dma)
+		host->drv_data->prepare_dma(host, host->data, sg_len);
+
 	ret = dw_mci_prepare_desc(host, host->data, sg_len, host->dma_64bit_address);
 	if (ret)
 		goto out;
@@ -806,6 +837,18 @@ static int dw_mci_idmac_start_dma(struct dw_mci *host, unsigned int sg_len)
 	/* Make sure to reset DMA in case we did PIO before this */
 	dw_mci_ctrl_reset(host, SDMMC_CTRL_DMA_RESET);
 	dw_mci_idmac_reset(host);
+
+	if (host->drv_data && host->drv_data->idmac_clear_own) {
+		if (host->dma_64bit_address == 1) {
+			mci_writel(host, IDSTS64, IDMAC_INT_CLR);
+			mci_writel(host, IDINTEN64, SDMMC_IDMAC_INT_NI |
+				   SDMMC_IDMAC_INT_RI | SDMMC_IDMAC_INT_TI);
+			mci_writel(host, DBADDRL, lower_32_bits(host->sg_dma));
+			mci_writel(host, DBADDRU, upper_32_bits(host->sg_dma));
+		} else {
+			mci_writel(host, DBADDR, host->sg_dma);
+		}
+	}
 
 	/* Select IDMAC interface */
 	temp = mci_readl(host, CTRL);
@@ -1041,7 +1084,7 @@ static void dw_mci_adjust_fifoth(struct dw_mci *host, struct mmc_data *data)
 	int idx = ARRAY_SIZE(mszs) - 1;
 
 	/* pio should ship this scenario */
-	if (!host->use_dma)
+	if (!host->use_dma || (host->drv_data && host->drv_data->fixed_fifoth))
 		return;
 
 	tx_wmark = (host->fifo_depth) / 2;
@@ -1158,10 +1201,13 @@ static int dw_mci_submit_data_dma(struct dw_mci *host, struct mmc_data *data)
 	if (host->prev_blksz != data->blksz)
 		dw_mci_adjust_fifoth(host, data);
 
-	/* Enable the DMA interface */
-	temp = mci_readl(host, CTRL);
-	temp |= SDMMC_CTRL_DMA_ENABLE;
-	mci_writel(host, CTRL, temp);
+	/* Enable the DMA interface unless IDMAC must keep DMA_ENABLE clear */
+	if (host->use_dma != TRANS_MODE_IDMAC ||
+	    !(host->drv_data && host->drv_data->idmac_no_dma_enable)) {
+		temp = mci_readl(host, CTRL);
+		temp |= SDMMC_CTRL_DMA_ENABLE;
+		mci_writel(host, CTRL, temp);
+	}
 
 	/* Disable RX/TX IRQs, let DMA handle it */
 	spin_lock_irqsave(&host->irq_lock, irqflags);
@@ -1277,11 +1323,11 @@ static void dw_mci_setup_bus(struct dw_mci *host, bool force_clkinit)
 			force_clkinit) {
 			/* Silent the verbose log if calling from PM context */
 			if (!force_clkinit)
-				dev_info(&host->mmc->class_dev,
-					 "Bus speed = %dHz (req %dHz, actual %dHZ div = %d)\n",
-					 host->bus_hz, clock,
-					 div ? ((host->bus_hz / div) >> 1) :
-					 host->bus_hz, div);
+				dev_dbg(&host->mmc->class_dev,
+					"Bus speed = %dHz (req %dHz, actual %dHZ div = %d)\n",
+					host->bus_hz, clock,
+					div ? ((host->bus_hz / div) >> 1) :
+					host->bus_hz, div);
 
 			/*
 			 * If card is polling, display the message only
@@ -1300,7 +1346,9 @@ static void dw_mci_setup_bus(struct dw_mci *host, bool force_clkinit)
 		mci_send_cmd(host, sdmmc_cmd_bits, 0);
 
 		/* set clock to desired speed */
-		mci_writel(host, CLKDIV, div);
+		mci_writel(host, CLKDIV,
+			   (host->drv_data && host->drv_data->prepare_clkdiv) ?
+			   host->drv_data->prepare_clkdiv(host, div) : div);
 
 		/* inform CIU */
 		mci_send_cmd(host, sdmmc_cmd_bits, 0);
@@ -1748,6 +1796,14 @@ static bool dw_mci_reset(struct dw_mci *host)
 		host->sg = NULL;
 	}
 
+	if (host->drv_data && host->drv_data->recover) {
+		if (!host->drv_data->recover(host))
+			return false;
+		if (host->use_dma == TRANS_MODE_IDMAC)
+			dw_mci_idmac_init(host);
+		return true;
+	}
+
 	if (host->use_dma)
 		flags |= SDMMC_CTRL_DMA_RESET;
 
@@ -1969,6 +2025,8 @@ static int dw_mci_data_complete(struct dw_mci *host, struct mmc_data *data)
 		 * After an error, there may be data lingering
 		 * in the FIFO
 		 */
+		dw_mci_reset(host);
+	} else if (data->error && data->error != -EINPROGRESS) {
 		dw_mci_reset(host);
 	} else {
 		data->bytes_xfered = data->blocks * data->blksz;
@@ -3035,14 +3093,16 @@ static void dw_mci_init_dma(struct dw_mci *host)
 	* simpler request/acknowledge handshake mechanism and both of them
 	* are regarded as external dma master for dw_mmc.
 	*/
-	host->use_dma = SDMMC_GET_TRANS_MODE(mci_readl(host, HCON));
-	if (host->use_dma == DMA_INTERFACE_IDMA) {
-		host->use_dma = TRANS_MODE_IDMAC;
-	} else if (host->use_dma == DMA_INTERFACE_DWDMA ||
-		   host->use_dma == DMA_INTERFACE_GDMA) {
-		host->use_dma = TRANS_MODE_EDMAC;
-	} else {
-		goto no_dma;
+	if (!host->use_dma) {
+		host->use_dma = SDMMC_GET_TRANS_MODE(mci_readl(host, HCON));
+		if (host->use_dma == DMA_INTERFACE_IDMA) {
+			host->use_dma = TRANS_MODE_IDMAC;
+		} else if (host->use_dma == DMA_INTERFACE_DWDMA ||
+			   host->use_dma == DMA_INTERFACE_GDMA) {
+			host->use_dma = TRANS_MODE_EDMAC;
+		} else {
+			goto no_dma;
+		}
 	}
 
 	/* Determine which DMA interface to use */
@@ -3053,7 +3113,7 @@ static void dw_mci_init_dma(struct dw_mci *host)
 		*/
 		addr_config = SDMMC_GET_ADDR_CONFIG(mci_readl(host, HCON));
 
-		if (addr_config == 1) {
+		if (host->dma_64bit_address || addr_config == 1) {
 			/* host supports IDMAC in 64-bit address mode */
 			host->dma_64bit_address = 1;
 			dev_info(host->dev,
@@ -3270,7 +3330,8 @@ int dw_mci_probe(struct dw_mci *host)
 	 * Get the host data width - this assumes that HCON has been set with
 	 * the correct values.
 	 */
-	i = SDMMC_GET_HDATA_WIDTH(mci_readl(host, HCON));
+	i = (host->drv_data && host->drv_data->data_width_32) ? 1 :
+	    SDMMC_GET_HDATA_WIDTH(mci_readl(host, HCON));
 	if (!i) {
 		host->push_data = dw_mci_push_data16;
 		host->pull_data = dw_mci_pull_data16;
@@ -3329,8 +3390,9 @@ int dw_mci_probe(struct dw_mci *host)
 		fifo_size = host->fifo_depth;
 	}
 	host->fifo_depth = fifo_size;
-	host->fifoth_val =
-		SDMMC_SET_FIFOTH(0x2, fifo_size / 2 - 1, fifo_size / 2);
+	if (!host->fifoth_val)
+		host->fifoth_val =
+			SDMMC_SET_FIFOTH(0x2, fifo_size / 2 - 1, fifo_size / 2);
 	mci_writel(host, FIFOTH, host->fifoth_val);
 
 	/* disable clock to CIU */

@@ -52,6 +52,16 @@ struct dw_spi_mmio {
 
 #define JHB100_ADDRMODE_CS			0x00
 
+/*
+ * Phytium PE2204 GCSR (0x100) manual chip-select override register:
+ * bits [7:4] enable manual override for CS0-CS3; bits [3:0] drive each
+ * CS pin level (0 = high, 1 = low).
+ */
+#define PHYTIUM_SPI_GCSR			0x100
+#define PHYTIUM_SPI_GCSR_CS_MASK		GENMASK(3, 0)
+#define PHYTIUM_SPI_GCSR_CS_EN_SHIFT		4
+#define PHYTIUM_SPI_MAX_CS			4
+
 struct dw_spi_mscc {
 	struct regmap       *syscon;
 	void __iomem        *spi_mst; /* Not sparx5 */
@@ -368,6 +378,93 @@ static int dw_spi_jhb100_init(struct platform_device *pdev,
 	return 0;
 }
 
+static u32 dw_spi_phytium_gcsr_idle(struct dw_spi_mmio *dwsmmio)
+{
+	return GENMASK(PHYTIUM_SPI_GCSR_CS_EN_SHIFT + dwsmmio->dws.num_cs - 1,
+		       PHYTIUM_SPI_GCSR_CS_EN_SHIFT) |
+	       (unsigned long)dwsmmio->priv;
+}
+
+static void dw_spi_phytium_gcsr_init(struct dw_spi_mmio *dwsmmio)
+{
+	dw_writel(&dwsmmio->dws, PHYTIUM_SPI_GCSR,
+		  dw_spi_phytium_gcsr_idle(dwsmmio));
+}
+
+static void dw_spi_phytium_set_cs(struct spi_device *spi, bool enable)
+{
+	struct dw_spi *dws = spi_controller_get_devdata(spi->controller);
+	struct dw_spi_mmio *dwsmmio = container_of(dws, struct dw_spi_mmio, dws);
+	unsigned long gcsr_idle = (unsigned long)dwsmmio->priv;
+	bool cs_high = !!(spi->mode & SPI_CS_HIGH);
+	bool active = (cs_high == enable);
+	u32 idle, cur;
+	u8 cs;
+
+	/*
+	 * Keep native CS pins idle (tracked in dwsmmio->priv) and assert
+	 * SER BIT(0) to drive the DW serial engine when using GPIO CS.
+	 */
+	if (spi_is_csgpiod(spi)) {
+		dw_writel(dws, PHYTIUM_SPI_GCSR,
+			  dw_spi_phytium_gcsr_idle(dwsmmio));
+		dw_writel(dws, DW_SPI_SER, active ? BIT(0) : 0);
+		return;
+	}
+
+	cs = spi_get_chipselect(spi, 0);
+	if (WARN_ON_ONCE(cs >= dws->num_cs))
+		return;
+
+	if (cs_high)
+		gcsr_idle |= BIT(cs);
+	else
+		gcsr_idle &= ~BIT(cs);
+	dwsmmio->priv = (void *)gcsr_idle;
+
+	idle = dw_spi_phytium_gcsr_idle(dwsmmio);
+
+	if (active) {
+		cur = dw_readl(dws, PHYTIUM_SPI_GCSR);
+		if ((cur & PHYTIUM_SPI_GCSR_CS_MASK & ~BIT(cs)) !=
+		    (idle & PHYTIUM_SPI_GCSR_CS_MASK & ~BIT(cs)))
+			dw_writel(dws, PHYTIUM_SPI_GCSR, idle);
+		dw_spi_set_cs(spi, enable);
+		dw_writel(dws, PHYTIUM_SPI_GCSR, idle ^ BIT(cs));
+	} else {
+		dw_writel(dws, PHYTIUM_SPI_GCSR, idle);
+		dw_spi_set_cs(spi, enable);
+	}
+}
+
+static int dw_spi_phytium_resume(struct dw_spi_mmio *dwsmmio)
+{
+	dw_spi_phytium_gcsr_init(dwsmmio);
+
+	return 0;
+}
+
+static int dw_spi_phytium_init(struct platform_device *pdev,
+			       struct dw_spi_mmio *dwsmmio)
+{
+	struct dw_spi *dws = &dwsmmio->dws;
+
+	if (device_property_present(&pdev->dev, "num-cs")) {
+		if (!dws->num_cs || dws->num_cs > PHYTIUM_SPI_MAX_CS)
+			return -EINVAL;
+	} else {
+		dws->num_cs = PHYTIUM_SPI_MAX_CS;
+	}
+
+	dws->set_cs = dw_spi_phytium_set_cs;
+	dwsmmio->platform_resume = dw_spi_phytium_resume;
+
+	dw_spi_phytium_gcsr_init(dwsmmio);
+	dw_spi_dma_setup_generic(dws);
+
+	return 0;
+}
+
 static int dw_spi_mmio_probe(struct platform_device *pdev)
 {
 	int (*init_func)(struct platform_device *pdev,
@@ -519,6 +616,7 @@ static const struct of_device_id dw_spi_mmio_of_match[] = {
 	{ .compatible = "microchip,sparx5-spi", dw_spi_mscc_sparx5_init},
 	{ .compatible = "canaan,k210-spi", dw_spi_canaan_k210_init},
 	{ .compatible = "amd,pensando-elba-spi", .data = dw_spi_elba_init},
+	{ .compatible = "phytium,pe2204-spi", .data = dw_spi_phytium_init},
 	{ .compatible = "starfive,jhb100-sfc", .data = dw_spi_jhb100_init},
 	{ /* end of table */}
 };

@@ -879,6 +879,19 @@ config MMC_DW_PCI
 
 	  If unsure, say N.
 
+config MMC_DW_PHYTIUM
+	tristate "Phytium specific extensions for Synopsys DW Memory Card Interface"
+	depends on MMC_DW
+	depends on ARCH_PHYTIUM || COMPILE_TEST
+	select CRC7
+	select MMC_DW_PLTFM
+	default ARCH_PHYTIUM
+	help
+	  This selects support for Phytium PE2204 SoC specific extensions to
+	  the Synopsys DesignWare Memory Card Interface driver, driving both
+	  the microSD/eMMC interface and the onboard SDIO wireless slot on
+	  Phytium Pi platforms.
+
 config MMC_DW_ROCKCHIP
 	tristate "Rockchip specific extensions for Synopsys DW Memory Card Interface"
 	depends on MMC_DW

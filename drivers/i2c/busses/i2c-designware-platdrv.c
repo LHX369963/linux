@@ -254,6 +254,7 @@ static void dw_i2c_plat_remove(struct platform_device *pdev)
 static const struct of_device_id dw_i2c_of_match[] = {
 	{ .compatible = "mobileye,eyeq6lplus-i2c" },
 	{ .compatible = "mscc,ocelot-i2c" },
+	{ .compatible = "phytium,pe2204-i2c" },
 	{ .compatible = "snps,designware-i2c" },
 	{}
 };

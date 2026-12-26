@@ -128,6 +128,24 @@ static int dw_reg_write_word(void *context, unsigned int reg, unsigned int val)
 	return 0;
 }
 
+/*
+ * Phytium PE2204 shifts DW_IC_COMP_PARAM_1..DW_IC_COMP_TYPE down by 0x20
+ * bytes (0xd4-0xdc) to make room for ARM PrimeCell IDs at 0xfd0-0xffc.
+ */
+#define PHYTIUM_COMP_OFFSET		0x20
+
+static int dw_reg_read_phytium(void *context, unsigned int reg, unsigned int *val)
+{
+	struct dw_i2c_dev *dev = context;
+
+	if (reg >= DW_IC_COMP_PARAM_1 && reg <= DW_IC_COMP_TYPE)
+		reg -= PHYTIUM_COMP_OFFSET;
+
+	*val = readl(dev->base + reg);
+
+	return 0;
+}
+
 /**
  * i2c_dw_init_regmap() - Initialize registers map
  * @dev: device private data
@@ -163,7 +181,12 @@ static int i2c_dw_init_regmap(struct dw_i2c_dev *dev)
 	if (ret)
 		return ret;
 
-	reg = readl(dev->base + DW_IC_COMP_TYPE);
+	if (device_is_compatible(dev->dev, "phytium,pe2204-i2c")) {
+		map_cfg.reg_read = dw_reg_read_phytium;
+		reg = readl(dev->base + DW_IC_COMP_TYPE - PHYTIUM_COMP_OFFSET);
+	} else {
+		reg = readl(dev->base + DW_IC_COMP_TYPE);
+	}
 	i2c_dw_release_lock(dev);
 
 	if ((dev->flags & MODEL_MASK) == MODEL_AMD_NAVI_GPU)

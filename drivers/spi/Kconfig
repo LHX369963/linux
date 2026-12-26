@@ -895,6 +895,17 @@ config SPI_PIC32_SQI
 	help
 	  SPI driver for PIC32 Quad SPI controller.
 
+config SPI_PHYTIUM_QSPI
+	tristate "Phytium PE2204 QuadSPI NOR controller"
+	depends on ARCH_PHYTIUM || COMPILE_TEST
+	depends on HAS_IOMEM
+	depends on SPI_MEM
+	help
+	  Say Y or M here to enable support for the QuadSPI NOR flash
+	  controller integrated in Phytium PE2204 SoCs. The driver uses
+	  the standard spi-mem interface for command-port and direct-map
+	  operations.
+
 config SPI_PL022
 	tristate "ARM AMBA PL022 SSP controller"
 	depends on ARM_AMBA || COMPILE_TEST

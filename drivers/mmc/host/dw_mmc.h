@@ -521,6 +521,15 @@ extern int dw_mci_runtime_resume(struct device *device);
  * @set_data_timeout: implementation specific timeout.
  * @get_drto_clks: implementation specific cycle count for data read timeout.
  * @hw_reset: implementation specific HW reset.
+ * @prepare_clkdiv: format CLKDIV register value (e.g. inline phase fields).
+ * @recover: implementation specific controller reset and context restore.
+ * @prepare_dma: pre-arm platform DMA state and verify FIFO before transfer.
+ * @complete_dma_read: synchronize platform DMA read completion before unmap.
+ * @no_fifo_reset: skip SDMMC_CTRL_FIFO_RESET on controllers where it hangs.
+ * @fixed_fifoth: preserve pre-configured host->fifoth_val across DMA transfers.
+ * @idmac_no_dma_enable: leave SDMMC_CTRL_DMA_ENABLE clear when using IDMAC.
+ * @idmac_clear_own: clear 64-bit IDMAC descriptor OWN bits and reload DBADDR.
+ * @data_width_32: force 32-bit FIFO access width instead of probing HCON.
  *
  * Provide controller implementation specific extensions. The usage of this
  * data structure is fully optional and usage of each member in this structure
@@ -542,5 +551,17 @@ struct dw_mci_drv_data {
 					  unsigned int timeout_ns);
 	u32		(*get_drto_clks)(struct dw_mci *host);
 	void		(*hw_reset)(struct dw_mci *host);
+	u32		(*prepare_clkdiv)(struct dw_mci *host, u32 div);
+	bool		(*recover)(struct dw_mci *host);
+	void		(*prepare_dma)(struct dw_mci *host,
+				       struct mmc_data *data,
+				       unsigned int sg_len);
+	void		(*complete_dma_read)(struct dw_mci *host,
+					     struct mmc_data *data);
+	bool		no_fifo_reset;
+	bool		fixed_fifoth;
+	bool		idmac_no_dma_enable;
+	bool		idmac_clear_own;
+	bool		data_width_32;
 };
 #endif /* _DW_MMC_H_ */

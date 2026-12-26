@@ -566,6 +566,17 @@ config PWM_PCA9685
 	  To compile this driver as a module, choose M here: the module
 	  will be called pwm-pca9685.
 
+config PWM_PHYTIUM
+	tristate "Phytium PWM support"
+	depends on ARCH_PHYTIUM || COMPILE_TEST
+	depends on HAS_IOMEM && OF
+	select MFD_SYSCON
+	help
+	  Generic PWM framework driver for the pulse-width modulation
+	  controllers integrated in Phytium PE2204 SoCs. To compile
+	  this driver as a module, choose M here: the module will be
+	  called pwm-phytium.
+
 config PWM_PXA
 	tristate "PXA PWM support"
 	depends on ARCH_PXA || ARCH_MMP || ARCH_SPACEMIT || COMPILE_TEST

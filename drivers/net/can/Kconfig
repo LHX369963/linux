@@ -223,6 +223,17 @@ config CAN_TI_HECC
 	  Driver for TI HECC (High End CAN Controller) module found on many
 	  TI devices. The device specifications are available from www.ti.com
 
+config CAN_PHYTIUM
+	tristate "Phytium PE2204 CAN/CAN-FD controller"
+	depends on ARCH_PHYTIUM || COMPILE_TEST
+	depends on COMMON_CLK && HAS_IOMEM
+	help
+	  Say Y or M here to enable support for the Phytium PE2204 on-chip
+	  CAN / CAN-FD controller.
+
+	  To compile this driver as a module, choose M here: the module
+	  will be called phytium_can.
+
 config CAN_VIRTIO_CAN
 	depends on VIRTIO
 	tristate "Virtio CAN device support"

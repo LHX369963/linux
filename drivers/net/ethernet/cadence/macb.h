@@ -785,6 +785,7 @@
 #define MACB_CAPS_USRIO_HAS_MII			BIT(26)
 #define MACB_CAPS_USRIO_HAS_REFCLK_SOURCE	BIT(27)
 #define MACB_CAPS_USRIO_HAS_TSUCLK_SOURCE	BIT(28)
+#define MACB_CAPS_RXQ_PTR_RESET			BIT(29)
 
 /* LSO settings */
 #define MACB_LSO_UFO_ENABLE			0x01
@@ -1244,6 +1245,8 @@ struct macb_config {
 	unsigned int		max_tx_length;
 	int	jumbo_max_len;
 	const struct macb_usrio_config *usrio;
+	void (*sel_clk_hw)(struct macb *bp, phy_interface_t interface, int speed);
+	void (*pre_phy_init)(struct macb *bp);
 };
 
 struct tsu_incr {
@@ -1432,6 +1435,8 @@ struct macb {
 
 	struct macb_pm_data pm_data;
 	const struct macb_usrio_config *usrio;
+	void (*sel_clk_hw)(struct macb *bp, phy_interface_t interface, int speed);
+	void (*pre_phy_init)(struct macb *bp);
 };
 
 #ifdef CONFIG_MACB_USE_HWSTAMP

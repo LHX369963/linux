@@ -115,6 +115,15 @@ config USB_LGM_PHY
 	  interface to interact with USB GEN-II and USB 3.x PHY that is part
 	  of the Intel network SOC.
 
+config PHY_PHYTIUM_PE2204
+	tristate "Phytium PE2204 SerDes PHY driver"
+	depends on OF
+	depends on ARCH_PHYTIUM || COMPILE_TEST
+	select GENERIC_PHY
+	help
+	  Enable this to support the Cadence Torrent SerDes PHY blocks
+	  (USB 3.0, PCIe, and 1G SGMII Ethernet) on Phytium PE2204 SoCs.
+
 config PHY_LPC18XX_USB_OTG
 	tristate "NXP LPC18xx/43xx SoC USB OTG PHY driver"
 	depends on OF && (ARCH_LPC18XX || COMPILE_TEST)

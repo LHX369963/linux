@@ -112,6 +112,43 @@ static int xhci_plat_start(struct usb_hcd *hcd)
 }
 
 #ifdef CONFIG_OF
+#define PE2204_XHCI_3XPORT_MODE		0x2040U
+#define PE2204_XHCI_3XPORT_MODE_VAL	0x20031e00U
+#define PE2204_XHCI_USB2_REFCLK		0x8020U
+#define PE2204_XHCI_USB2_REFCLK_25MHZ	0U
+#define PE2204_XHCI_CLK_CTRL		0x10004U
+#define PE2204_XHCI_CLK_EN		BIT(19)
+
+static int xhci_phytium_pe2204_init_quirk(struct usb_hcd *hcd)
+{
+	u32 val;
+
+	if (!usb_hcd_is_primary_hcd(hcd))
+		return 0;
+
+	if (hcd->rsrc_len < PE2204_XHCI_CLK_CTRL + sizeof(u32)) {
+		dev_err(hcd->self.controller,
+			"xHCI register window too small (%pa)\n",
+			&hcd->rsrc_len);
+		return -EINVAL;
+	}
+
+	/* Enable PE2204 USB3 clock, 3xport mode, and 25 MHz USB2 PHY refclk */
+	val = readl(hcd->regs + PE2204_XHCI_CLK_CTRL);
+	writel(val | PE2204_XHCI_CLK_EN, hcd->regs + PE2204_XHCI_CLK_CTRL);
+	writel(PE2204_XHCI_3XPORT_MODE_VAL,
+	       hcd->regs + PE2204_XHCI_3XPORT_MODE);
+	writel(PE2204_XHCI_USB2_REFCLK_25MHZ,
+	       hcd->regs + PE2204_XHCI_USB2_REFCLK);
+	return 0;
+}
+
+static const struct xhci_plat_priv xhci_plat_phytium_pe2204 = {
+	.quirks = XHCI_BROKEN_STREAMS | XHCI_RESET_ON_RESUME,
+	.init_quirk = xhci_phytium_pe2204_init_quirk,
+	.resume_quirk = xhci_phytium_pe2204_init_quirk,
+};
+
 static const struct xhci_plat_priv xhci_plat_marvell_armada = {
 	.init_quirk = xhci_mvebu_mbus_init_quirk,
 };
@@ -147,6 +184,9 @@ static const struct of_device_id usb_xhci_of_match[] = {
 	}, {
 		.compatible = "brcm,bcm7445-xhci",
 		.data = &xhci_plat_brcm,
+	}, {
+		.compatible = "phytium,pe2204-xhci",
+		.data = &xhci_plat_phytium_pe2204,
 	},
 	{},
 };

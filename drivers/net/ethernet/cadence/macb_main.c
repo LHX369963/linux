@@ -832,6 +832,10 @@ static void macb_mac_config(struct phylink_config *config, unsigned int mode,
 		macb_or_gem_writel(bp, NCR, ncr);
 
 	spin_unlock_irqrestore(&bp->lock, flags);
+
+	if (bp->sel_clk_hw)
+		bp->sel_clk_hw(bp, state->interface, SPEED_1000);
+
 	mutex_unlock(&bp->mac_cfg_lock);
 }
 
@@ -953,313 +957,6 @@ static void gem_shuffle_tx_rings(struct macb *bp)
 
 	for (q = 0, queue = bp->queues; q < bp->num_queues; q++, queue++)
 		gem_shuffle_tx_one_ring(queue);
-}
-
-static void macb_mac_link_up(struct phylink_config *config,
-			     struct phy_device *phydev,
-			     unsigned int mode, phy_interface_t interface,
-			     int speed, int duplex,
-			     bool tx_pause, bool rx_pause)
-{
-	struct net_device *netdev = to_net_dev(config->dev);
-	struct macb *bp = netdev_priv(netdev);
-	struct macb_queue *queue;
-	unsigned long flags;
-	unsigned int q;
-	u32 ctrl;
-
-	mutex_lock(&bp->mac_cfg_lock);
-	spin_lock_irqsave(&bp->lock, flags);
-
-	bp->link_up = true;
-
-	ctrl = macb_or_gem_readl(bp, NCFGR);
-
-	ctrl &= ~(MACB_BIT(SPD) | MACB_BIT(FD));
-
-	if (speed == SPEED_100)
-		ctrl |= MACB_BIT(SPD);
-
-	if (duplex)
-		ctrl |= MACB_BIT(FD);
-
-	if (!(bp->caps & MACB_CAPS_MACB_IS_EMAC)) {
-		ctrl &= ~MACB_BIT(PAE);
-		if (macb_is_gem(&bp->info)) {
-			ctrl &= ~GEM_BIT(GBE);
-
-			if (speed == SPEED_1000)
-				ctrl |= GEM_BIT(GBE);
-		}
-
-		if (rx_pause)
-			ctrl |= MACB_BIT(PAE);
-
-		for (q = 0, queue = bp->queues; q < bp->num_queues; ++q, ++queue) {
-			queue_writel(queue, IER,
-				     bp->rx_intr_mask | MACB_TX_INT_FLAGS | MACB_BIT(HRESP));
-		}
-	}
-
-	macb_or_gem_writel(bp, NCFGR, ctrl);
-
-	if (bp->phy_interface == PHY_INTERFACE_MODE_10GBASER)
-		gem_writel(bp, HS_MAC_CONFIG, GEM_BFINS(HS_MAC_SPEED, HS_SPEED_10000M,
-							gem_readl(bp, HS_MAC_CONFIG)));
-
-	spin_unlock_irqrestore(&bp->lock, flags);
-
-	if (!(bp->caps & MACB_CAPS_MACB_IS_EMAC)) {
-		macb_set_tx_clk(bp, speed);
-		gem_shuffle_tx_rings(bp);
-	}
-
-	/* Enable Rx and Tx; Enable PTP unicast */
-	ctrl = macb_readl(bp, NCR);
-	if (gem_has_ptp(&bp->info))
-		ctrl |= MACB_BIT(PTPUNI);
-
-	macb_writel(bp, NCR, ctrl | MACB_BIT(RE) | MACB_BIT(TE));
-
-	netif_tx_wake_all_queues(netdev);
-
-	mutex_unlock(&bp->mac_cfg_lock);
-}
-
-static struct phylink_pcs *macb_mac_select_pcs(struct phylink_config *config,
-					       phy_interface_t interface)
-{
-	struct net_device *netdev = to_net_dev(config->dev);
-	struct macb *bp = netdev_priv(netdev);
-
-	if (interface == PHY_INTERFACE_MODE_10GBASER)
-		return &bp->phylink_usx_pcs;
-	else if (interface == PHY_INTERFACE_MODE_1000BASEX ||
-		 interface == PHY_INTERFACE_MODE_SGMII)
-		return &bp->phylink_sgmii_pcs;
-	else
-		return NULL;
-}
-
-static const struct phylink_mac_ops macb_phylink_ops = {
-	.mac_select_pcs = macb_mac_select_pcs,
-	.mac_config = macb_mac_config,
-	.mac_link_down = macb_mac_link_down,
-	.mac_link_up = macb_mac_link_up,
-	.mac_disable_tx_lpi = macb_mac_disable_tx_lpi,
-	.mac_enable_tx_lpi = macb_mac_enable_tx_lpi,
-};
-
-static bool macb_phy_handle_exists(struct device_node *dn)
-{
-	dn = of_parse_phandle(dn, "phy-handle", 0);
-	of_node_put(dn);
-	return dn != NULL;
-}
-
-static int macb_phylink_connect(struct macb *bp)
-{
-	struct device_node *dn = bp->pdev->dev.of_node;
-	struct net_device *netdev = bp->netdev;
-	struct phy_device *phydev;
-	int ret;
-
-	if (dn)
-		ret = phylink_of_phy_connect(bp->phylink, dn, 0);
-
-	if (!dn || (ret && !macb_phy_handle_exists(dn))) {
-		phydev = phy_find_first(bp->mii_bus);
-		if (!phydev) {
-			netdev_err(netdev, "no PHY found\n");
-			return -ENXIO;
-		}
-
-		/* attach the mac to the phy */
-		ret = phylink_connect_phy(bp->phylink, phydev);
-	}
-
-	if (ret) {
-		netdev_err(netdev, "Could not attach PHY (%d)\n", ret);
-		return ret;
-	}
-
-	phylink_start(bp->phylink);
-
-	return 0;
-}
-
-static void macb_get_pcs_fixed_state(struct phylink_config *config,
-				     struct phylink_link_state *state)
-{
-	struct net_device *netdev = to_net_dev(config->dev);
-	struct macb *bp = netdev_priv(netdev);
-
-	state->link = (macb_readl(bp, NSR) & MACB_BIT(NSR_LINK)) != 0;
-}
-
-/* based on au1000_eth. c*/
-static int macb_mii_probe(struct net_device *netdev)
-{
-	struct macb *bp = netdev_priv(netdev);
-
-	bp->phylink_sgmii_pcs.ops = &macb_phylink_pcs_ops;
-	bp->phylink_sgmii_pcs.poll = true;
-	bp->phylink_usx_pcs.ops = &macb_phylink_usx_pcs_ops;
-
-	bp->phylink_config.dev = &netdev->dev;
-	bp->phylink_config.type = PHYLINK_NETDEV;
-	bp->phylink_config.mac_managed_pm = true;
-
-	if (bp->phy_interface == PHY_INTERFACE_MODE_1000BASEX ||
-	    bp->phy_interface == PHY_INTERFACE_MODE_SGMII) {
-		bp->phylink_config.poll_fixed_state = true;
-		bp->phylink_config.get_fixed_state = macb_get_pcs_fixed_state;
-		/* The PCSAUTONEG bit in PCSCNTRL is on out of reset. Setting
-		 * default_an_inband to true tells phylink to turn it off only
-		 * if necessary (e.g. a fixed link or a PHY that doesn't support
-		 * inband).
-		 */
-		bp->phylink_config.default_an_inband = true;
-	}
-
-	bp->phylink_config.mac_capabilities = MAC_ASYM_PAUSE |
-		MAC_10 | MAC_100;
-
-	__set_bit(PHY_INTERFACE_MODE_MII,
-		  bp->phylink_config.supported_interfaces);
-	__set_bit(PHY_INTERFACE_MODE_RMII,
-		  bp->phylink_config.supported_interfaces);
-
-	/* Determine what modes are supported */
-	if (macb_is_gem(&bp->info) &&
-	    (bp->caps & MACB_CAPS_GIGABIT_MODE_AVAILABLE)) {
-		bp->phylink_config.mac_capabilities |= MAC_1000FD;
-		if (!(bp->caps & MACB_CAPS_NO_GIGABIT_HALF))
-			bp->phylink_config.mac_capabilities |= MAC_1000HD;
-
-		__set_bit(PHY_INTERFACE_MODE_GMII,
-			  bp->phylink_config.supported_interfaces);
-		phy_interface_set_rgmii(bp->phylink_config.supported_interfaces);
-
-		if (bp->caps & MACB_CAPS_PCS) {
-			__set_bit(PHY_INTERFACE_MODE_1000BASEX,
-				  bp->phylink_config.supported_interfaces);
-			__set_bit(PHY_INTERFACE_MODE_SGMII,
-				  bp->phylink_config.supported_interfaces);
-		}
-
-		if (bp->caps & MACB_CAPS_HIGH_SPEED) {
-			__set_bit(PHY_INTERFACE_MODE_10GBASER,
-				  bp->phylink_config.supported_interfaces);
-			bp->phylink_config.mac_capabilities |= MAC_10000FD;
-		}
-	}
-
-	/* Configure EEE LPI if supported */
-	if (bp->caps & MACB_CAPS_EEE) {
-		__set_bit(PHY_INTERFACE_MODE_MII,
-			  bp->phylink_config.lpi_interfaces);
-		__set_bit(PHY_INTERFACE_MODE_GMII,
-			  bp->phylink_config.lpi_interfaces);
-		phy_interface_set_rgmii(bp->phylink_config.lpi_interfaces);
-		bp->phylink_config.lpi_capabilities = MAC_100FD | MAC_1000FD;
-		bp->phylink_config.lpi_timer_default = 250000;
-		bp->phylink_config.eee_enabled_default = true;
-	}
-
-	bp->phylink = phylink_create(&bp->phylink_config, bp->pdev->dev.fwnode,
-				     bp->phy_interface, &macb_phylink_ops);
-	if (IS_ERR(bp->phylink)) {
-		netdev_err(netdev, "Could not create a phylink instance (%ld)\n",
-			   PTR_ERR(bp->phylink));
-		return PTR_ERR(bp->phylink);
-	}
-
-	return 0;
-}
-
-static int macb_mdiobus_register(struct macb *bp, struct device_node *mdio_np)
-{
-	struct device_node *child, *np = bp->pdev->dev.of_node;
-
-	/* If we have a child named mdio, probe it instead of looking for PHYs
-	 * directly under the MAC node
-	 */
-	if (mdio_np)
-		return of_mdiobus_register(bp->mii_bus, mdio_np);
-
-	/* Only create the PHY from the device tree if at least one PHY is
-	 * described. Otherwise scan the entire MDIO bus. We do this to support
-	 * old device tree that did not follow the best practices and did not
-	 * describe their network PHYs.
-	 */
-	for_each_available_child_of_node(np, child)
-		if (of_mdiobus_child_is_phy(child)) {
-			/* The loop increments the child refcount,
-			 * decrement it before returning.
-			 */
-			of_node_put(child);
-
-			return of_mdiobus_register(bp->mii_bus, np);
-		}
-
-	return mdiobus_register(bp->mii_bus);
-}
-
-static int macb_mii_init(struct macb *bp)
-{
-	struct device_node *mdio_np, *np = bp->pdev->dev.of_node;
-	int err = -ENXIO;
-
-	/* With fixed-link, we don't need to register the MDIO bus,
-	 * except if we have a child named "mdio" in the device tree.
-	 * In that case, some devices may be attached to the MACB's MDIO bus.
-	 */
-	mdio_np = of_get_child_by_name(np, "mdio");
-	if (!mdio_np && of_phy_is_fixed_link(np))
-		return macb_mii_probe(bp->netdev);
-
-	/* Enable management port */
-	macb_writel(bp, NCR, MACB_BIT(MPE));
-
-	bp->mii_bus = mdiobus_alloc();
-	if (!bp->mii_bus) {
-		err = -ENOMEM;
-		goto err_out;
-	}
-
-	bp->mii_bus->name = "MACB_mii_bus";
-	bp->mii_bus->read = &macb_mdio_read_c22;
-	bp->mii_bus->write = &macb_mdio_write_c22;
-	bp->mii_bus->read_c45 = &macb_mdio_read_c45;
-	bp->mii_bus->write_c45 = &macb_mdio_write_c45;
-	snprintf(bp->mii_bus->id, MII_BUS_ID_SIZE, "%s-%x",
-		 bp->pdev->name, bp->pdev->id);
-	bp->mii_bus->priv = bp;
-	bp->mii_bus->parent = &bp->pdev->dev;
-
-	dev_set_drvdata(&bp->netdev->dev, bp->mii_bus);
-
-	err = macb_mdiobus_register(bp, mdio_np);
-	if (err)
-		goto err_out_free_mdiobus;
-
-	err = macb_mii_probe(bp->netdev);
-	if (err)
-		goto err_out_unregister_bus;
-
-	of_node_put(mdio_np);
-
-	return 0;
-
-err_out_unregister_bus:
-	mdiobus_unregister(bp->mii_bus);
-err_out_free_mdiobus:
-	mdiobus_free(bp->mii_bus);
-err_out:
-	of_node_put(mdio_np);
-
-	return err;
 }
 
 static void macb_update_stats(struct macb *bp)
@@ -3096,6 +2793,495 @@ static int gem_init_rx_ring(struct macb_context *ctx, unsigned int q)
 	return gem_rx_refill(ctx, q);
 }
 
+/* Some GEM revisions reset the internal RX descriptor fetch pointer back to
+ * RBQP slot 0 whenever NCR.RE is cleared. Re-align each RX ring to slot 0
+ * (reusing existing DMA-mapped skbs via gem_init_rx_ring) and reprogram
+ * RBQP/RBQPH while IRQs are quiesced and RE/TE are cleared.
+ */
+static void gem_reset_rx_rings(struct macb *bp)
+{
+	struct macb_context *ctx = bp->ctx;
+	unsigned int desc_size = macb_dma_desc_get_size(&bp->info);
+	struct macb_queue *queue;
+	unsigned int q;
+
+	if (macb_dma64(&bp->info))
+		macb_writel(bp, RBQPH,
+			    upper_32_bits(ctx->rxq[0].ring_dma));
+
+	for (q = 0, queue = bp->queues; q < bp->num_queues; q++, queue++) {
+		struct macb_rxq *rxq = &ctx->rxq[q];
+		unsigned int i, dst = 0;
+
+		/* Compact existing mapped buffers from slot 0 so
+		 * gem_init_rx_ring() reuses all of them contiguously
+		 * even if memory allocation fails during refill.
+		 */
+		for (i = 0; i < ctx->rx_ring_size; i++) {
+			if (!rxq->skbuff[i])
+				continue;
+			if (dst != i) {
+				memcpy(macb_rx_desc(ctx, q, dst),
+				       macb_rx_desc(ctx, q, i), desc_size);
+				macb_rx_desc(ctx, q, dst)->addr &=
+					~MACB_BIT(RX_WRAP);
+				rxq->skbuff[dst] = rxq->skbuff[i];
+				rxq->skbuff[i] = NULL;
+			}
+			dst++;
+		}
+
+		if (gem_init_rx_ring(ctx, q))
+			netdev_err(bp->netdev,
+				   "Failed to refill RX queue %u on link up\n", q);
+		queue_writel(queue, RBQP,
+			     lower_32_bits(rxq->ring_dma));
+	}
+}
+
+#define PE2204_GEM1_SGMII_CFG		0x05a0
+#define PE2204_GEM1_SGMII_CFG_VAL	0x2222
+#define PE2204_GEM_SRC_SEL_LN		0x1c04
+#define PE2204_GEM_DIV_SEL0_LN		0x1c08
+#define PE2204_GEM_DIV_SEL1_LN		0x1c0c
+#define PE2204_GEM_PMA_XCVR_POWER	0x1c10
+#define PE2204_GEM_TX_CLK_SEL0		0x1c20
+#define PE2204_GEM_TX_CLK_SEL1		0x1c24
+#define PE2204_GEM_TX_CLK_SEL2		0x1c28
+#define PE2204_GEM_TX_CLK_SEL3		0x1c2c
+#define PE2204_GEM_RX_CLK_SEL0		0x1c30
+#define PE2204_GEM_RX_CLK_SEL1		0x1c34
+#define PE2204_GEM_TX_CLK_SEL3_0	0x1c70
+#define PE2204_GEM_TX_CLK_SEL4_0	0x1c74
+#define PE2204_GEM_RX_CLK_SEL3_0	0x1c78
+#define PE2204_GEM_RX_CLK_SEL4_0	0x1c7c
+
+static void phytium_pe2204_sel_clk(struct macb *bp, phy_interface_t interface,
+				   int speed)
+{
+	bool is_low_speed = (speed == SPEED_100 || speed == SPEED_10);
+
+	if (interface != PHY_INTERFACE_MODE_SGMII)
+		return;
+
+	/* PE2204 SerDes lane dividers and SGMII TX/RX clock muxes */
+	writel(0x1, bp->regs + PE2204_GEM_SRC_SEL_LN);
+	writel(0x4, bp->regs + PE2204_GEM_DIV_SEL0_LN);
+	writel(0x8, bp->regs + PE2204_GEM_DIV_SEL1_LN);
+	writel(0x1, bp->regs + PE2204_GEM_PMA_XCVR_POWER);
+	writel(0x0, bp->regs + PE2204_GEM_TX_CLK_SEL0);
+	writel(0x0, bp->regs + PE2204_GEM_TX_CLK_SEL1);
+	writel(speed == SPEED_1000 ? 0x0 : 0x1, bp->regs + PE2204_GEM_TX_CLK_SEL2);
+	writel(0x1, bp->regs + PE2204_GEM_TX_CLK_SEL3);
+	writel(0x1, bp->regs + PE2204_GEM_RX_CLK_SEL0);
+	writel(0x0, bp->regs + PE2204_GEM_RX_CLK_SEL1);
+	writel(is_low_speed ? 0x1 : 0x0, bp->regs + PE2204_GEM_TX_CLK_SEL3_0);
+	writel(0x0, bp->regs + PE2204_GEM_TX_CLK_SEL4_0);
+	writel(0x0, bp->regs + PE2204_GEM_RX_CLK_SEL3_0);
+	writel(is_low_speed ? 0x1 : 0x0, bp->regs + PE2204_GEM_RX_CLK_SEL4_0);
+	gem_writel(bp, HS_MAC_CONFIG,
+		   GEM_BFINS(HS_MAC_SPEED, speed == SPEED_1000 ? 1 : 0,
+			     gem_readl(bp, HS_MAC_CONFIG)));
+}
+
+static void phytium_pe2204_sgmii_pre_phy(struct macb *bp)
+{
+	if (bp->phy_interface != PHY_INTERFACE_MODE_SGMII)
+		return;
+
+	if (of_alias_get_id(bp->pdev->dev.of_node, "ethernet") == 1)
+		writel(PE2204_GEM1_SGMII_CFG_VAL, bp->regs + PE2204_GEM1_SGMII_CFG);
+	phytium_pe2204_sel_clk(bp, PHY_INTERFACE_MODE_SGMII, SPEED_1000);
+}
+
+static void macb_mac_link_up(struct phylink_config *config,
+			     struct phy_device *phydev,
+			     unsigned int mode, phy_interface_t interface,
+			     int speed, int duplex,
+			     bool tx_pause, bool rx_pause)
+{
+	struct net_device *netdev = to_net_dev(config->dev);
+	struct macb *bp = netdev_priv(netdev);
+	struct macb_queue *queue;
+	unsigned long flags;
+	bool resync_rx;
+	unsigned int q;
+	u32 ctrl;
+
+	mutex_lock(&bp->mac_cfg_lock);
+	if (!netif_device_present(netdev) || bp->irq_quiesced) {
+		mutex_unlock(&bp->mac_cfg_lock);
+		return;
+	}
+
+	resync_rx = (bp->caps & MACB_CAPS_RXQ_PTR_RESET) &&
+		    macb_is_gem(&bp->info);
+	if (resync_rx) {
+		macb_quiesce_start(bp);
+		netif_tx_disable(netdev);
+	}
+
+	spin_lock_irqsave(&bp->lock, flags);
+
+	if (resync_rx) {
+		ctrl = macb_readl(bp, NCR);
+		if (ctrl & (MACB_BIT(RE) | MACB_BIT(TE))) {
+			macb_writel(bp, NCR,
+				    ctrl & ~(MACB_BIT(RE) | MACB_BIT(TE)));
+			macb_readl(bp, NCR);
+		}
+		for (q = 0, queue = bp->queues; q < bp->num_queues; ++q, ++queue) {
+			queue_writel(queue, IDR, -1);
+			queue_readl(queue, ISR);
+			macb_queue_isr_clear(bp, queue, -1);
+		}
+		macb_writel(bp, TSR, -1);
+		macb_writel(bp, RSR, -1);
+	}
+
+	bp->link_up = true;
+
+	ctrl = macb_or_gem_readl(bp, NCFGR);
+
+	ctrl &= ~(MACB_BIT(SPD) | MACB_BIT(FD));
+
+	if (speed == SPEED_100)
+		ctrl |= MACB_BIT(SPD);
+
+	if (duplex)
+		ctrl |= MACB_BIT(FD);
+
+	if (!(bp->caps & MACB_CAPS_MACB_IS_EMAC)) {
+		ctrl &= ~MACB_BIT(PAE);
+		if (macb_is_gem(&bp->info)) {
+			ctrl &= ~GEM_BIT(GBE);
+
+			if (speed == SPEED_1000)
+				ctrl |= GEM_BIT(GBE);
+		}
+
+		if (rx_pause)
+			ctrl |= MACB_BIT(PAE);
+
+		if (!resync_rx) {
+			for (q = 0, queue = bp->queues; q < bp->num_queues; ++q, ++queue) {
+				queue_writel(queue, IER,
+					     bp->rx_intr_mask | MACB_TX_INT_FLAGS |
+					     MACB_BIT(HRESP));
+			}
+		}
+	}
+
+	macb_or_gem_writel(bp, NCFGR, ctrl);
+
+	if (bp->phy_interface == PHY_INTERFACE_MODE_10GBASER)
+		gem_writel(bp, HS_MAC_CONFIG, GEM_BFINS(HS_MAC_SPEED, HS_SPEED_10000M,
+							gem_readl(bp, HS_MAC_CONFIG)));
+
+	spin_unlock_irqrestore(&bp->lock, flags);
+
+	if (resync_rx)
+		gem_reset_rx_rings(bp);
+
+	if (!(bp->caps & MACB_CAPS_MACB_IS_EMAC)) {
+		if (bp->sel_clk_hw)
+			bp->sel_clk_hw(bp, interface, speed);
+		macb_set_tx_clk(bp, speed);
+		gem_shuffle_tx_rings(bp);
+	}
+
+	if (resync_rx)
+		macb_quiesce_end(bp);
+
+	spin_lock_irqsave(&bp->lock, flags);
+	if (resync_rx) {
+		for (q = 0, queue = bp->queues; q < bp->num_queues; ++q, ++queue) {
+			queue_writel(queue, IER,
+				     bp->rx_intr_mask | MACB_TX_INT_FLAGS |
+				     MACB_BIT(HRESP));
+		}
+	}
+
+	/* Enable Rx and Tx; Enable PTP unicast */
+	ctrl = macb_readl(bp, NCR);
+	if (gem_has_ptp(&bp->info))
+		ctrl |= MACB_BIT(PTPUNI);
+
+	macb_writel(bp, NCR, ctrl | MACB_BIT(RE) | MACB_BIT(TE));
+
+	if (resync_rx) {
+		for (q = 0, queue = bp->queues; q < bp->num_queues; ++q, ++queue) {
+			struct macb_txq *txq = macb_txq(queue);
+
+			if (txq->head != txq->tail) {
+				macb_writel(bp, NCR,
+					    macb_readl(bp, NCR) | MACB_BIT(TSTART));
+				break;
+			}
+		}
+	}
+	spin_unlock_irqrestore(&bp->lock, flags);
+
+	if (resync_rx) {
+		for (q = 0, queue = bp->queues; q < bp->num_queues; ++q, ++queue) {
+			if (macb_tx_complete_pending(queue))
+				napi_schedule(&queue->napi_tx);
+		}
+	}
+
+	netif_tx_wake_all_queues(netdev);
+
+	mutex_unlock(&bp->mac_cfg_lock);
+}
+
+static struct phylink_pcs *macb_mac_select_pcs(struct phylink_config *config,
+					       phy_interface_t interface)
+{
+	struct net_device *netdev = to_net_dev(config->dev);
+	struct macb *bp = netdev_priv(netdev);
+
+	if (interface == PHY_INTERFACE_MODE_10GBASER)
+		return &bp->phylink_usx_pcs;
+	else if (interface == PHY_INTERFACE_MODE_1000BASEX ||
+		 interface == PHY_INTERFACE_MODE_SGMII)
+		return &bp->phylink_sgmii_pcs;
+	else
+		return NULL;
+}
+
+static const struct phylink_mac_ops macb_phylink_ops = {
+	.mac_select_pcs = macb_mac_select_pcs,
+	.mac_config = macb_mac_config,
+	.mac_link_down = macb_mac_link_down,
+	.mac_link_up = macb_mac_link_up,
+	.mac_disable_tx_lpi = macb_mac_disable_tx_lpi,
+	.mac_enable_tx_lpi = macb_mac_enable_tx_lpi,
+};
+
+static bool macb_phy_handle_exists(struct device_node *dn)
+{
+	dn = of_parse_phandle(dn, "phy-handle", 0);
+	of_node_put(dn);
+	return dn != NULL;
+}
+
+static int macb_phylink_connect(struct macb *bp)
+{
+	struct device_node *dn = bp->pdev->dev.of_node;
+	struct net_device *netdev = bp->netdev;
+	struct phy_device *phydev;
+	int ret;
+
+	if (dn)
+		ret = phylink_of_phy_connect(bp->phylink, dn, 0);
+
+	if (!dn || (ret && !macb_phy_handle_exists(dn))) {
+		phydev = phy_find_first(bp->mii_bus);
+		if (!phydev) {
+			netdev_err(netdev, "no PHY found\n");
+			return -ENXIO;
+		}
+
+		/* attach the mac to the phy */
+		ret = phylink_connect_phy(bp->phylink, phydev);
+	}
+
+	if (ret) {
+		netdev_err(netdev, "Could not attach PHY (%d)\n", ret);
+		return ret;
+	}
+
+	phylink_start(bp->phylink);
+
+	return 0;
+}
+
+static void macb_get_pcs_fixed_state(struct phylink_config *config,
+				     struct phylink_link_state *state)
+{
+	struct net_device *netdev = to_net_dev(config->dev);
+	struct macb *bp = netdev_priv(netdev);
+
+	state->link = (macb_readl(bp, NSR) & MACB_BIT(NSR_LINK)) != 0;
+}
+
+/* based on au1000_eth. c*/
+static int macb_mii_probe(struct net_device *netdev)
+{
+	struct macb *bp = netdev_priv(netdev);
+
+	bp->phylink_sgmii_pcs.ops = &macb_phylink_pcs_ops;
+	bp->phylink_sgmii_pcs.poll = true;
+	bp->phylink_usx_pcs.ops = &macb_phylink_usx_pcs_ops;
+
+	bp->phylink_config.dev = &netdev->dev;
+	bp->phylink_config.type = PHYLINK_NETDEV;
+	bp->phylink_config.mac_managed_pm = true;
+
+	if (bp->phy_interface == PHY_INTERFACE_MODE_1000BASEX ||
+	    bp->phy_interface == PHY_INTERFACE_MODE_SGMII) {
+		bp->phylink_config.poll_fixed_state = true;
+		bp->phylink_config.get_fixed_state = macb_get_pcs_fixed_state;
+		/* The PCSAUTONEG bit in PCSCNTRL is on out of reset. Setting
+		 * default_an_inband to true tells phylink to turn it off only
+		 * if necessary (e.g. a fixed link or a PHY that doesn't support
+		 * inband).
+		 */
+		bp->phylink_config.default_an_inband = true;
+	}
+
+	bp->phylink_config.mac_capabilities = MAC_ASYM_PAUSE |
+		MAC_10 | MAC_100;
+
+	__set_bit(PHY_INTERFACE_MODE_MII,
+		  bp->phylink_config.supported_interfaces);
+	__set_bit(PHY_INTERFACE_MODE_RMII,
+		  bp->phylink_config.supported_interfaces);
+
+	/* Determine what modes are supported */
+	if (macb_is_gem(&bp->info) &&
+	    (bp->caps & MACB_CAPS_GIGABIT_MODE_AVAILABLE)) {
+		bp->phylink_config.mac_capabilities |= MAC_1000FD;
+		if (!(bp->caps & MACB_CAPS_NO_GIGABIT_HALF))
+			bp->phylink_config.mac_capabilities |= MAC_1000HD;
+
+		__set_bit(PHY_INTERFACE_MODE_GMII,
+			  bp->phylink_config.supported_interfaces);
+		phy_interface_set_rgmii(bp->phylink_config.supported_interfaces);
+
+		if (bp->caps & MACB_CAPS_PCS) {
+			__set_bit(PHY_INTERFACE_MODE_1000BASEX,
+				  bp->phylink_config.supported_interfaces);
+			__set_bit(PHY_INTERFACE_MODE_SGMII,
+				  bp->phylink_config.supported_interfaces);
+		}
+
+		if (bp->caps & MACB_CAPS_HIGH_SPEED) {
+			__set_bit(PHY_INTERFACE_MODE_10GBASER,
+				  bp->phylink_config.supported_interfaces);
+			bp->phylink_config.mac_capabilities |= MAC_10000FD;
+		}
+	}
+
+	if (bp->sel_clk_hw == phytium_pe2204_sel_clk &&
+	    bp->phy_interface == PHY_INTERFACE_MODE_SGMII) {
+		bool has_sgmii = test_bit(PHY_INTERFACE_MODE_SGMII,
+					  bp->phylink_config.supported_interfaces);
+
+		bitmap_zero(bp->phylink_config.supported_interfaces,
+			    PHY_INTERFACE_MODE_MAX);
+		if (has_sgmii)
+			__set_bit(PHY_INTERFACE_MODE_SGMII,
+				  bp->phylink_config.supported_interfaces);
+	}
+
+	/* Configure EEE LPI if supported */
+	if (bp->caps & MACB_CAPS_EEE) {
+		__set_bit(PHY_INTERFACE_MODE_MII,
+			  bp->phylink_config.lpi_interfaces);
+		__set_bit(PHY_INTERFACE_MODE_GMII,
+			  bp->phylink_config.lpi_interfaces);
+		phy_interface_set_rgmii(bp->phylink_config.lpi_interfaces);
+		bp->phylink_config.lpi_capabilities = MAC_100FD | MAC_1000FD;
+		bp->phylink_config.lpi_timer_default = 250000;
+		bp->phylink_config.eee_enabled_default = true;
+	}
+
+	bp->phylink = phylink_create(&bp->phylink_config, bp->pdev->dev.fwnode,
+				     bp->phy_interface, &macb_phylink_ops);
+	if (IS_ERR(bp->phylink)) {
+		netdev_err(netdev, "Could not create a phylink instance (%ld)\n",
+			   PTR_ERR(bp->phylink));
+		return PTR_ERR(bp->phylink);
+	}
+
+	return 0;
+}
+
+static int macb_mdiobus_register(struct macb *bp, struct device_node *mdio_np)
+{
+	struct device_node *child, *np = bp->pdev->dev.of_node;
+
+	/* If we have a child named mdio, probe it instead of looking for PHYs
+	 * directly under the MAC node
+	 */
+	if (mdio_np)
+		return of_mdiobus_register(bp->mii_bus, mdio_np);
+
+	/* Only create the PHY from the device tree if at least one PHY is
+	 * described. Otherwise scan the entire MDIO bus. We do this to support
+	 * old device tree that did not follow the best practices and did not
+	 * describe their network PHYs.
+	 */
+	for_each_available_child_of_node(np, child)
+		if (of_mdiobus_child_is_phy(child)) {
+			/* The loop increments the child refcount,
+			 * decrement it before returning.
+			 */
+			of_node_put(child);
+
+			return of_mdiobus_register(bp->mii_bus, np);
+		}
+
+	return mdiobus_register(bp->mii_bus);
+}
+
+static int macb_mii_init(struct macb *bp)
+{
+	struct device_node *mdio_np, *np = bp->pdev->dev.of_node;
+	int err = -ENXIO;
+
+	/* With fixed-link, we don't need to register the MDIO bus,
+	 * except if we have a child named "mdio" in the device tree.
+	 * In that case, some devices may be attached to the MACB's MDIO bus.
+	 */
+	mdio_np = of_get_child_by_name(np, "mdio");
+	if (!mdio_np && of_phy_is_fixed_link(np))
+		return macb_mii_probe(bp->netdev);
+
+	/* Enable management port */
+	macb_writel(bp, NCR, MACB_BIT(MPE));
+
+	bp->mii_bus = mdiobus_alloc();
+	if (!bp->mii_bus) {
+		err = -ENOMEM;
+		goto err_out;
+	}
+
+	bp->mii_bus->name = "MACB_mii_bus";
+	bp->mii_bus->read = &macb_mdio_read_c22;
+	bp->mii_bus->write = &macb_mdio_write_c22;
+	bp->mii_bus->read_c45 = &macb_mdio_read_c45;
+	bp->mii_bus->write_c45 = &macb_mdio_write_c45;
+	snprintf(bp->mii_bus->id, MII_BUS_ID_SIZE, "%s-%x",
+		 bp->pdev->name, bp->pdev->id);
+	bp->mii_bus->priv = bp;
+	bp->mii_bus->parent = &bp->pdev->dev;
+
+	dev_set_drvdata(&bp->netdev->dev, bp->mii_bus);
+
+	err = macb_mdiobus_register(bp, mdio_np);
+	if (err)
+		goto err_out_free_mdiobus;
+
+	err = macb_mii_probe(bp->netdev);
+	if (err)
+		goto err_out_unregister_bus;
+
+	of_node_put(mdio_np);
+
+	return 0;
+
+err_out_unregister_bus:
+	mdiobus_unregister(bp->mii_bus);
+err_out_free_mdiobus:
+	mdiobus_free(bp->mii_bus);
+err_out:
+	of_node_put(mdio_np);
+
+	return err;
+}
+
 static int gem_init_rings(struct macb_context *ctx)
 {
 	struct macb_dma_desc *desc = NULL;
@@ -3609,7 +3795,9 @@ phy_off:
 
 reset_hw:
 	/* The netdev stays down: quiesce and drain, as macb_close() does. */
+	mutex_lock(&bp->mac_cfg_lock);
 	macb_quiesce_start(bp);
+	mutex_unlock(&bp->mac_cfg_lock);
 
 	macb_reset_hw(bp);
 	macb_free(bp->ctx);
@@ -3626,7 +3814,9 @@ static int macb_close(struct net_device *netdev)
 	unsigned long flags;
 	unsigned int q;
 
+	mutex_lock(&bp->mac_cfg_lock);
 	macb_quiesce_start(bp);
+	mutex_unlock(&bp->mac_cfg_lock);
 
 	/* Drain the BH contexts before stopping the queues: NAPI completion
 	 * and tx_error_task wake them up.
@@ -6197,11 +6387,54 @@ static const struct macb_config pic64hpsc_config = {
 	.jumbo_max_len = 16383,
 };
 
+static int phytium_pe2204_init(struct platform_device *pdev)
+{
+	struct net_device *netdev = platform_get_drvdata(pdev);
+	struct macb *bp = netdev_priv(netdev);
+	struct device *dev = &pdev->dev;
+	int ret;
+
+	if (bp->phy_interface == PHY_INTERFACE_MODE_SGMII) {
+		bp->phy = devm_phy_optional_get(dev, NULL);
+		if (IS_ERR(bp->phy))
+			return dev_err_probe(dev, PTR_ERR(bp->phy),
+					     "failed to get SGMII PHY\n");
+
+		if (bp->phy) {
+			phytium_pe2204_sgmii_pre_phy(bp);
+			ret = phy_init(bp->phy);
+			if (ret)
+				return dev_err_probe(dev, ret,
+						     "failed to init SGMII PHY\n");
+		}
+	}
+
+	ret = macb_init_dflt(pdev);
+	if (ret)
+		phy_exit(bp->phy);
+
+	return ret;
+}
+
+static const struct macb_config phytium_pe2204_config = {
+	.caps = MACB_CAPS_GIGABIT_MODE_AVAILABLE |
+		MACB_CAPS_JUMBO |
+		MACB_CAPS_GEM_HAS_PTP |
+		MACB_CAPS_BD_RD_PREFETCH |
+		MACB_CAPS_RXQ_PTR_RESET,
+	.dma_burst_length = 16,
+	.jumbo_max_len = 16383,
+	.init = phytium_pe2204_init,
+	.sel_clk_hw = phytium_pe2204_sel_clk,
+	.pre_phy_init = phytium_pe2204_sgmii_pre_phy,
+};
+
 static const struct of_device_id macb_dt_ids[] = {
 	{ .compatible = "cdns,at91sam9260-macb", .data = &at91sam9260_config },
 	{ .compatible = "cdns,macb" },
 	{ .compatible = "cdns,np4-macb", .data = &np4_config },
 	{ .compatible = "cdns,pc302-gem", .data = &pc302gem_config },
+	{ .compatible = "phytium,pe2204-gem", .data = &phytium_pe2204_config },
 	{ .compatible = "cdns,gem", .data = &pc302gem_config },
 	{ .compatible = "cdns,sam9x60-macb", .data = &at91sam9260_config },
 	{ .compatible = "atmel,sama5d2-gem", .data = &sama5d2_config },
@@ -6323,6 +6556,8 @@ static int macb_probe(struct platform_device *pdev)
 	device_set_wakeup_capable(&pdev->dev, 1);
 
 	bp->usrio = macb_config->usrio;
+	bp->sel_clk_hw = macb_config->sel_clk_hw;
+	bp->pre_phy_init = macb_config->pre_phy_init;
 
 	if (of_property_read_bool(bp->pdev->dev.of_node, "cdns,timer-adjust") &&
 			IS_ENABLED(CONFIG_MACB_USE_HWSTAMP)) {
@@ -6519,11 +6754,11 @@ static int __maybe_unused macb_suspend(struct device *dev)
 	u32 tmp, ifa_local;
 	unsigned int q;
 
-	if (!device_may_wakeup(&bp->netdev->dev))
-		phy_exit(bp->phy);
-
-	if (!netif_running(netdev))
+	if (!netif_running(netdev)) {
+		if (!device_may_wakeup(dev))
+			phy_exit(bp->phy);
 		return 0;
+	}
 
 	if (bp->wol & MACB_WOL_ENABLED) {
 		if (bp->wolopts & WAKE_ARP) {
@@ -6540,6 +6775,9 @@ static int __maybe_unused macb_suspend(struct device *dev)
 			ifa_local = be32_to_cpu(ifa->ifa_local);
 			rcu_read_unlock();
 		}
+
+		mutex_lock(&bp->mac_cfg_lock);
+		netif_device_detach(netdev);
 
 		spin_lock_irqsave(&bp->lock, flags);
 
@@ -6591,14 +6829,17 @@ static int __maybe_unused macb_suspend(struct device *dev)
 		spin_unlock_irqrestore(&bp->lock, flags);
 
 		enable_irq_wake(bp->queues[0].irq);
+	} else {
+		mutex_lock(&bp->mac_cfg_lock);
+		netif_device_detach(netdev);
 	}
 
-	netif_device_detach(netdev);
 	for (q = 0, queue = bp->queues; q < bp->num_queues;
 	     ++q, ++queue) {
 		napi_disable(&queue->napi_rx);
 		napi_disable(&queue->napi_tx);
 	}
+	mutex_unlock(&bp->mac_cfg_lock);
 
 	if (!(bp->wol & MACB_WOL_ENABLED)) {
 		rtnl_lock();
@@ -6617,8 +6858,11 @@ static int __maybe_unused macb_suspend(struct device *dev)
 
 	if (bp->ptp_info)
 		bp->ptp_info->ptp_remove(netdev);
-	if (!device_may_wakeup(dev))
+	if (!device_may_wakeup(dev)) {
+		phy_power_off(bp->phy);
+		phy_exit(bp->phy);
 		pm_runtime_force_suspend(dev);
+	}
 
 	return 0;
 }
@@ -6632,14 +6876,26 @@ static int __maybe_unused macb_resume(struct device *dev)
 	unsigned long flags;
 	unsigned int q;
 
-	if (!device_may_wakeup(&bp->netdev->dev))
-		phy_init(bp->phy);
-
-	if (!netif_running(netdev))
+	if (!netif_running(netdev)) {
+		if (!device_may_wakeup(dev)) {
+			if (bp->pre_phy_init && bp->phy &&
+			    !pm_runtime_resume_and_get(dev)) {
+				bp->pre_phy_init(bp);
+				pm_runtime_put(dev);
+			}
+			phy_init(bp->phy);
+		}
 		return 0;
+	}
 
-	if (!device_may_wakeup(dev))
+	if (!device_may_wakeup(dev)) {
 		pm_runtime_force_resume(dev);
+		if (bp->pre_phy_init && bp->phy)
+			bp->pre_phy_init(bp);
+		phy_init(bp->phy);
+		phy_set_mode_ext(bp->phy, PHY_MODE_ETHERNET, bp->phy_interface);
+		phy_power_on(bp->phy);
+	}
 
 	if (bp->wol & MACB_WOL_ENABLED) {
 		spin_lock_irqsave(&bp->lock, flags);
@@ -6692,12 +6948,12 @@ static int __maybe_unused macb_resume(struct device *dev)
 	macb_init_hw(bp);
 	macb_set_rx_mode(netdev);
 	macb_restore_features(bp);
+	netif_device_attach(netdev);
 	rtnl_lock();
 
 	phylink_start(bp->phylink);
 	rtnl_unlock();
 
-	netif_device_attach(netdev);
 	if (bp->ptp_info)
 		bp->ptp_info->ptp_init(netdev);
 
