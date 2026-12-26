@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: GPL-2.0
+config DRM_PHYTIUM
+	tristate "DRM Support for Phytium PE2204 Display Controller"
+	depends on DRM
+	depends on ARCH_PHYTIUM || COMPILE_TEST
+	select BITREVERSE
+	select DRM_BRIDGE_CONNECTOR
+	select DRM_CLIENT_SELECTION
+	select DRM_DISPLAY_DP_HELPER
+	select DRM_DISPLAY_HELPER
+	select DRM_GEM_DMA_HELPER
+	select DRM_KMS_HELPER
+	select SND_SOC_HDMI_CODEC if SND_SOC
+	help
+	  Choose this option to enable atomic KMS and DisplayPort output
+	  support for the display controller integrated in Phytium PE2204
+	  SoCs. When built as a module, the module will be called
+	  phytium-dc-drm.

@@ -197,10 +197,11 @@ static void i2s_start(struct dw_i2s_dev *dev,
 	else
 		i2s_write_reg(dev->i2s_base, IRER, 1);
 
-	if (!(dev->use_pio || dev->is_jh7110))
+	if (!(dev->use_pio || dev->is_jh7110 || dev->use_bdl))
 		i2s_enable_dma(dev, substream->stream);
 
-	i2s_enable_irqs(dev, substream->stream, config->chan_nr);
+	if (!dev->use_bdl)
+		i2s_enable_irqs(dev, substream->stream, config->chan_nr);
 	i2s_write_reg(dev->i2s_base, CER, 1);
 }
 
@@ -214,10 +215,11 @@ static void i2s_stop(struct dw_i2s_dev *dev,
 	else
 		i2s_write_reg(dev->i2s_base, IRER, 0);
 
-	if (!(dev->use_pio || dev->is_jh7110))
+	if (!(dev->use_pio || dev->is_jh7110 || dev->use_bdl))
 		i2s_disable_dma(dev, substream->stream);
 
-	i2s_disable_irqs(dev, substream->stream, 8);
+	if (!dev->use_bdl)
+		i2s_disable_irqs(dev, substream->stream, 8);
 
 
 	if (!dev->active) {
@@ -318,9 +320,11 @@ static int dw_i2s_hw_params(struct snd_pcm_substream *substream,
 
 	dw_i2s_config(dev, substream->stream);
 
-	i2s_write_reg(dev->i2s_base, CCR, dev->ccr);
-
 	config->sample_rate = params_rate(params);
+	if (dev->use_bdl && dw_phytium_hw_params(dev, config))
+		return 0;
+
+	i2s_write_reg(dev->i2s_base, CCR, dev->ccr);
 
 	if (dev->capability & DW_I2S_MASTER) {
 		if (dev->i2s_clk_cfg) {
@@ -457,6 +461,15 @@ static int dw_i2s_set_tdm_slot(struct snd_soc_dai *cpu_dai,	unsigned int tx_mask
 	return 0;
 }
 
+static int dw_i2s_set_sysclk(struct snd_soc_dai *cpu_dai, int clk_id,
+			     unsigned int freq, int dir)
+{
+	struct dw_i2s_dev *dev = snd_soc_dai_get_drvdata(cpu_dai);
+
+	dev->mclk_rate = freq;
+	return 0;
+}
+
 static int dw_i2s_dai_probe(struct snd_soc_dai *dai)
 {
 	struct dw_i2s_dev *dev = snd_soc_dai_get_drvdata(dai);
@@ -479,6 +492,7 @@ static const struct snd_soc_dai_ops dw_i2s_dai_ops = {
 	.prepare	= dw_i2s_prepare,
 	.trigger	= dw_i2s_trigger,
 	.set_fmt	= dw_i2s_set_fmt,
+	.set_sysclk	= dw_i2s_set_sysclk,
 	.set_tdm_slot	= dw_i2s_set_tdm_slot,
 	.auto_selectable_formats	= &dw_i2s_selectable_formats,
 	.num_auto_selectable_formats	= 1,
@@ -662,13 +676,15 @@ static int dw_configure_dai_by_pd(struct dw_i2s_dev *dev,
 	if (dev->quirks & DW_I2S_QUIRK_16BIT_IDX_OVERRIDE)
 		idx = 1;
 
-	if (dev->is_jh7110) {
+	if (dev->is_jh7110 || dev->use_bdl) {
 		/* Use platform data and snd_dmaengine_dai_dma_data struct at the same time */
 		u32 comp2 = i2s_read_reg(dev->i2s_base, I2S_COMP_PARAM_2);
 		u32 idx2;
 
 		if (COMP1_TX_ENABLED(comp1)) {
 			idx2 = COMP1_TX_WORDSIZE_0(comp1);
+			if (dev->use_bdl)
+				dev->capability |= DWC_I2S_PLAY;
 			dev->play_dma_data.dt.addr = res->start + I2S_TXDMA;
 			dev->play_dma_data.dt.fifo_size = dev->fifo_th * 2 *
 				(fifo_width[idx2]) >> 8;
@@ -676,11 +692,15 @@ static int dw_configure_dai_by_pd(struct dw_i2s_dev *dev,
 		}
 		if (COMP1_RX_ENABLED(comp1)) {
 			idx2 = COMP2_RX_WORDSIZE_0(comp2);
+			if (dev->use_bdl)
+				dev->capability |= DWC_I2S_RECORD;
 			dev->capture_dma_data.dt.addr = res->start + I2S_RXDMA;
 			dev->capture_dma_data.dt.fifo_size = dev->fifo_th * 2 *
 				(fifo_width[idx2] >> 8);
 			dev->capture_dma_data.dt.maxburst = 16;
 		}
+		if (dev->use_bdl)
+			dw_phytium_configure_dai(dev, dw_i2s_dai);
 	} else {
 		/* Set DMA slaves info */
 		dev->play_dma_data.pd.data = pdata->play_dma_data;
@@ -970,7 +990,7 @@ static int dw_i2s_probe(struct platform_device *pdev)
 	irq = platform_get_irq_optional(pdev, 0);
 	if (irq == -EPROBE_DEFER)
 		return irq;
-	if (irq > 0) {
+	if (irq > 0 && !dev->use_bdl) {
 		ret = devm_request_irq(&pdev->dev, irq, i2s_irq_handler, 0,
 				pdev->name, dev);
 		if (ret < 0) {
@@ -1022,7 +1042,14 @@ static int dw_i2s_probe(struct platform_device *pdev)
 		goto err_assert_reset;
 	}
 
-	if (!pdata || dev->is_jh7110) {
+	if (dev->use_bdl) {
+		ret = dw_phytium_pcm_register(pdev);
+		if (ret) {
+			dev_err(&pdev->dev, "could not register bdl pcm: %d\n",
+				ret);
+			goto err_assert_reset;
+		}
+	} else if (!pdata || dev->is_jh7110) {
 		if (irq >= 0) {
 			ret = dw_pcm_register(pdev);
 			dev->use_pio = true;
@@ -1058,6 +1085,14 @@ static void dw_i2s_remove(struct platform_device *pdev)
 }
 
 #ifdef CONFIG_OF
+#if IS_ENABLED(CONFIG_SND_DESIGNWARE_PHYTIUM)
+static const struct i2s_platform_data phytium_pe2204_i2s_data = {
+	.snd_rates = SNDRV_PCM_RATE_8000_192000,
+	.i2s_clk_cfg = dw_phytium_i2s_clk_cfg,
+	.i2s_pd_init = dw_phytium_i2s_init,
+};
+#endif
+
 static const struct i2s_platform_data jh7110_i2stx0_data = {
 	.cap = DWC_I2S_PLAY | DW_I2S_MASTER,
 	.channel = TWO_CHANNEL_SUPPORT,
@@ -1088,6 +1123,9 @@ static const struct of_device_id dw_i2s_of_match[] = {
 	{ .compatible = "starfive,jh7110-i2stx0", .data = &jh7110_i2stx0_data, },
 	{ .compatible = "starfive,jh7110-i2stx1", .data = &jh7110_i2stx1_data,},
 	{ .compatible = "starfive,jh7110-i2srx", .data = &jh7110_i2srx_data,},
+#if IS_ENABLED(CONFIG_SND_DESIGNWARE_PHYTIUM)
+	{ .compatible = "phytium,pe2204-i2s", .data = &phytium_pe2204_i2s_data },
+#endif
 	{},
 };
 

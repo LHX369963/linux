@@ -20,4 +20,13 @@ config SND_DESIGNWARE_PCM
 	 This functionality is specially suited for I2S devices that don't have
 	 DMA support.
 
+config SND_DESIGNWARE_PHYTIUM
+	bool "Phytium PE2204 BDL DMA extension for I2S driver"
+	depends on SND_DESIGNWARE_I2S
+	depends on ARCH_PHYTIUM || COMPILE_TEST
+	help
+	 Say Y or N if you want to add support for the Phytium PE2204
+	 DesignWare I2S master clock divider and scatter-gather BDL DMA
+	 engine.
+
 endmenu

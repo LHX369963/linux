@@ -116,11 +116,14 @@ struct dw_i2s_dev {
 	unsigned int i2s_reg_comp2;
 	struct device *dev;
 	u32 ccr;
+	u32 mclk_rate;
 	u32 xfer_resolution;
 	u32 fifo_th;
 	u32 l_reg;
 	u32 r_reg;
 	bool is_jh7110; /* Flag for StarFive JH7110 SoC */
+	bool use_bdl;
+	void *bdl_priv;
 
 	/* data related to DMA transfers b/w i2s and DMAC */
 	union dw_i2s_snd_dma_data play_dma_data;
@@ -156,6 +159,42 @@ int dw_pcm_register(struct platform_device *pdev);
 static inline void dw_pcm_push_tx(struct dw_i2s_dev *dev) { }
 static inline void dw_pcm_pop_rx(struct dw_i2s_dev *dev) { }
 static inline int dw_pcm_register(struct platform_device *pdev)
+{
+	return -EINVAL;
+}
+#endif
+
+#if IS_ENABLED(CONFIG_SND_DESIGNWARE_PHYTIUM)
+int dw_phytium_i2s_init(struct dw_i2s_dev *dev);
+int dw_phytium_i2s_clk_cfg(struct i2s_clk_config_data *config);
+void dw_phytium_configure_dai(struct dw_i2s_dev *dev,
+			      struct snd_soc_dai_driver *dw_i2s_dai);
+bool dw_phytium_hw_params(struct dw_i2s_dev *dev,
+			  struct i2s_clk_config_data *config);
+int dw_phytium_pcm_register(struct platform_device *pdev);
+#else
+static inline int dw_phytium_i2s_init(struct dw_i2s_dev *dev)
+{
+	return -EINVAL;
+}
+
+static inline int dw_phytium_i2s_clk_cfg(struct i2s_clk_config_data *config)
+{
+	return -EINVAL;
+}
+
+static inline void dw_phytium_configure_dai(struct dw_i2s_dev *dev,
+					    struct snd_soc_dai_driver *dw_i2s_dai)
+{
+}
+
+static inline bool dw_phytium_hw_params(struct dw_i2s_dev *dev,
+					struct i2s_clk_config_data *config)
+{
+	return false;
+}
+
+static inline int dw_phytium_pcm_register(struct platform_device *pdev)
 {
 	return -EINVAL;
 }

@@ -12,3 +12,21 @@ config VIDEO_E5010_JPEG_ENC
 	  which supports JPEG and MJPEG baseline encoding of YUV422 and YUV420
 	  semiplanar video formats, with resolution ranging from 64x64 to 8K x 8K
 	  pixels. The module will be named as e5010_jpeg_enc.
+
+config VIDEO_IMG_PVDEC
+	tristate "Imagination PowerVR D5500 PVDEC Video Decoder"
+	depends on V4L_MEM2MEM_DRIVERS
+	depends on VIDEO_DEV && FW_LOADER && HAS_DMA && !CPU_BIG_ENDIAN
+	depends on ARCH_PHYTIUM || COMPILE_TEST
+	select MEDIA_CONTROLLER
+	select VIDEOBUF2_DMA_SG
+	select V4L2_MEM2MEM_DEV
+	select V4L2_JPEG_HELPER
+	select GENERIC_ALLOCATOR
+	help
+	  V4L2 M2M video decoder driver for the Imagination PowerVR
+	  D5500 (PVDEC) hardware video decoder on Phytium PE2204,
+	  supporting H.264, HEVC, and MJPEG decoding with an internal
+	  40-bit MMU.
+	  To compile this driver as a module, choose M here: the module will
+	  be called pvdec.
