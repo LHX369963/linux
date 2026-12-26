@@ -1123,6 +1123,13 @@ const struct arm64_cpu_capabilities arm64_errata[] = {
 		.cpu_enable = cpu_enable_imx8qm_err050104,
 	},
 #endif
+#ifdef CONFIG_PHYTIUM_ERRATUM_FTC664_SHA512_SHA3
+	{
+		.desc = "Phytium FTC664 broken SHA-512 and SHA-3 instructions",
+		.capability = ARM64_WORKAROUND_PHYTIUM_FTC664_SHA512_SHA3,
+		ERRATA_MIDR_ALL_VERSIONS(MIDR_PHYTIUM_FTC664),
+	},
+#endif
 	{
 	}
 };

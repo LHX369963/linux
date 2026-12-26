@@ -1698,6 +1698,8 @@ static bool unmap_kernel_at_el0(const struct arm64_cpu_capabilities *entry,
 		MIDR_ALL_VERSIONS(MIDR_CORTEX_A73),
 		MIDR_ALL_VERSIONS(MIDR_HISI_TSV110),
 		MIDR_ALL_VERSIONS(MIDR_NVIDIA_CARMEL),
+		MIDR_ALL_VERSIONS(MIDR_PHYTIUM_FTC310),
+		MIDR_ALL_VERSIONS(MIDR_PHYTIUM_FTC664),
 		MIDR_ALL_VERSIONS(MIDR_QCOM_KRYO_2XX_GOLD),
 		MIDR_ALL_VERSIONS(MIDR_QCOM_KRYO_2XX_SILVER),
 		MIDR_ALL_VERSIONS(MIDR_QCOM_KRYO_3XX_SILVER),
@@ -2308,6 +2310,21 @@ static void user_feature_fixup(void)
 		regp = get_arm64_ftr_reg(SYS_ID_AA64PFR1_EL1);
 		if (regp)
 			regp->user_mask &= ~ID_AA64PFR1_EL1_SSBS_MASK;
+	}
+
+	if (cpus_have_cap(ARM64_WORKAROUND_PHYTIUM_FTC664_SHA512_SHA3)) {
+		struct arm64_ftr_reg *regp;
+
+		regp = get_arm64_ftr_reg(SYS_ID_AA64ISAR0_EL1);
+		if (regp) {
+			if (SYS_FIELD_GET(ID_AA64ISAR0_EL1, SHA2, regp->sys_val) >=
+			    ID_AA64ISAR0_EL1_SHA2_SHA512) {
+				regp->sys_val &= ~ID_AA64ISAR0_EL1_SHA2_MASK;
+				regp->sys_val |= SYS_FIELD_PREP(ID_AA64ISAR0_EL1, SHA2,
+								ID_AA64ISAR0_EL1_SHA2_SHA256);
+			}
+			regp->sys_val &= ~ID_AA64ISAR0_EL1_SHA3_MASK;
+		}
 	}
 }
 

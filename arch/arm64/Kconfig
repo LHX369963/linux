@@ -1557,6 +1557,22 @@ config NXP_IMX8QM_ERRATUM_ERR050104
 
 	  If unsure, say Y.
 
+config PHYTIUM_ERRATUM_FTC664_SHA512_SHA3
+	bool "Phytium FTC664: broken ARMv8.2 SHA-512 and SHA-3 instructions"
+	default y
+	help
+	  Phytium FTC664 cores advertise FEAT_SHA512 and FEAT_SHA3 in
+	  ID_AA64ISAR0_EL1, but execution of the ARMv8.2 SHA-512 and
+	  SHA-3 instructions (sha512h, sha512h2, sha512su0, sha512su1,
+	  rax1, xar, eor3, bcax) can silently produce incorrect results.
+
+	  Work around this by clamping ID_AA64ISAR0_EL1.SHA2 to SHA-256 only
+	  and clearing ID_AA64ISAR0_EL1.SHA3, disabling HWCAP_SHA512 and
+	  HWCAP_SHA3 for both kernel and user-space while keeping SHA-256
+	  and other cryptographic extensions enabled.
+
+	  If unsure, say Y.
+
 config SOCIONEXT_SYNQUACER_PREITS
 	bool "Socionext Synquacer: Workaround for GICv3 pre-ITS"
 	default y
