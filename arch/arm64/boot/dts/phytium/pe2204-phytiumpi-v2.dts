@@ -1,0 +1,699 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * Device Tree Source for Phytium Pi V2.1 (CEK8903-E2KQ, PE2204, 4 GiB DDR4)
+ *
+ * Copyright (c) 2023-2024 Phytium Technology Co., Ltd.
+ * Shaojun Yang <yangshaojun@phytium.com.cn>
+ */
+
+/dts-v1/;
+
+#include "pe2204.dtsi"
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/leds/common.h>
+#include <dt-bindings/pinctrl/phytium,pe2204-pinctrl.h>
+
+/ {
+	model = "Phytium Pi V2.1";
+	compatible = "phytium,pe2204-phytiumpi-v2",
+		     "phytium,pe2204-phytiumpi",
+		     "phytium,pe2204";
+
+	memory@80000000 {
+		device_type = "memory";
+		reg = <0x0 0x80000000 0x0 0x7fe00000>,
+		      <0x20 0x00000000 0x0 0x80000000>;
+	};
+
+	aliases {
+		ethernet0 = &macb0;
+		ethernet1 = &macb1;
+		i2c0 = &mio1_i2c;
+		i2c1 = &mio8_i2c;
+		i2c2 = &mio9_i2c;
+		i2c3 = &mio14_i2c;
+		i2c4 = &mio2_i2c;
+		i2c5 = &mio10_i2c;
+		mmc0 = &mmc0;
+		mmc1 = &mmc1;
+		serial0 = &uart0;
+		serial1 = &uart1;
+		serial2 = &uart2;
+		serial3 = &uart3;
+		serial4 = &mio15_uart;
+		serial5 = &mio0_uart;
+	};
+
+	chosen {
+		stdout-path = "serial1:115200n8";
+	};
+
+	hdmi-connector {
+		compatible = "hdmi-connector";
+		type = "a";
+
+		port {
+			hdmi_con_in: endpoint {
+				remote-endpoint = <&dp0_out>;
+			};
+		};
+	};
+
+	leds {
+		compatible = "gpio-leds";
+		pinctrl-names = "default";
+		pinctrl-0 = <&sysled_pins>;
+
+		led-sys {
+			function = LED_FUNCTION_STATUS;
+			color = <LED_COLOR_ID_GREEN>;
+			gpios = <&gpio1 8 GPIO_ACTIVE_HIGH>;
+			linux,default-trigger = "heartbeat";
+		};
+	};
+
+	wifi_pwrseq: wifi-pwrseq {
+		compatible = "mmc-pwrseq-simple";
+		pinctrl-names = "default";
+		pinctrl-0 = <&wifi_pwrseq_pins>;
+		reset-gpios = <&gpio5 14 GPIO_ACTIVE_LOW>;
+	};
+
+	sound_card: sound {
+		compatible = "simple-audio-card";
+		pinctrl-names = "default";
+		pinctrl-0 = <&hp_det_pins>;
+		simple-audio-card,format = "i2s";
+		simple-audio-card,name = "phytium,pe2204-i2s-audio";
+		simple-audio-card,mclk-fs = <512>;
+		simple-audio-card,bitclock-master = <&dailink0_master>;
+		simple-audio-card,frame-master = <&dailink0_master>;
+		simple-audio-card,pin-switches = "mic-in";
+		simple-audio-card,widgets =
+			"Microphone", "mic-in",
+			"Headphone", "Headphones";
+		simple-audio-card,routing =
+			"MIC2", "mic-in",
+			"Headphones", "HPOL",
+			"Headphones", "HPOR";
+		simple-audio-card,hp-det-gpios = <&gpio2 11 GPIO_ACTIVE_LOW>;
+
+		dailink0_master: simple-audio-card,cpu {
+			sound-dai = <&i2s0>;
+		};
+
+		simple-audio-card,codec {
+			sound-dai = <&codec0>;
+		};
+	};
+
+	sound-hdmi {
+		compatible = "simple-audio-card";
+		simple-audio-card,name = "Phytium-HDMI-Audio";
+		simple-audio-card,format = "i2s";
+		simple-audio-card,bitclock-master = <&hdmi_audio_cpu>;
+		simple-audio-card,frame-master = <&hdmi_audio_cpu>;
+
+		hdmi_audio_cpu: simple-audio-card,cpu {
+			sound-dai = <&i2s_dp0>;
+		};
+
+		simple-audio-card,codec {
+			sound-dai = <&dc0>;
+		};
+	};
+};
+
+/* Shared with CAN0 on J2 pins 2/4; disabled while CAN0 is active */
+&mio0_uart {
+	pinctrl-names = "default";
+	pinctrl-0 = <&mio0_pins>;
+};
+
+&mio1 {
+	status = "okay";
+};
+
+&mio1_i2c {
+	pinctrl-names = "default";
+	pinctrl-0 = <&mio1_pins>;
+	status = "okay";
+};
+
+/* Shared with UART2 on J1 pins 8/10; disabled while UART2 is active */
+&mio2_i2c {
+	pinctrl-names = "default";
+	pinctrl-0 = <&mio2_pins>;
+};
+
+&mio8 {
+	status = "okay";
+};
+
+&mio8_i2c {
+	pinctrl-names = "default";
+	pinctrl-0 = <&mio8_pins>;
+	status = "okay";
+};
+
+/* Routed exclusively to unpopulated U26 (DS1339 RTC); disabled by default */
+&mio9_i2c {
+	pinctrl-names = "default";
+	pinctrl-0 = <&mio9_pins>;
+
+	rtc@68 {
+		compatible = "dallas,ds1339";
+		reg = <0x68>;
+		status = "disabled";
+	};
+};
+
+/* Shared with GPIO3_1/GPIO3_2 on J1 pins 11/16; disabled by default */
+&mio10_i2c {
+	pinctrl-names = "default";
+	pinctrl-0 = <&mio10_pins>;
+};
+
+&mio14 {
+	status = "okay";
+};
+
+&mio14_i2c {
+	pinctrl-names = "default";
+	pinctrl-0 = <&mio14_pins>;
+	status = "okay";
+
+	codec0: audio-codec@10 {
+		compatible = "everest,es8336", "everest,es8316";
+		reg = <0x10>;
+		#sound-dai-cells = <0>;
+	};
+};
+
+/* Routed to MiniPCIe slot J3; disabled by default */
+&mio15_uart {
+	pinctrl-names = "default";
+	pinctrl-0 = <&mio15_pins>;
+};
+
+&pinctrl {
+	pinctrl-names = "default";
+	pinctrl-0 = <&header_gpio_pins>;
+
+	header_gpio_pins: header-gpio-pins {
+		pins =
+			"pin0", /* AN59: GPIO0_0 (J1-PIN36) */
+			"pin28", /* AR49: GPIO1_5 (J1-PIN18) */
+			"pin34", /* BA49: GPIO1_11 (J1-PIN15) */
+			"pin35", /* AW55: GPIO1_12 (J1-PIN13) */
+			"pin47", /* C39: GPIO2_8 (J1-PIN33) */
+			"pin49", /* A37: GPIO2_10 (J1-PIN7) */
+			"pin82", /* AC49: GPIO4_11 (J1-PIN29) */
+			"pin83", /* AE47: GPIO4_12 (J1-PIN31) */
+			"pin84", /* AA47: GPIO4_13 (J1-PIN37) */
+			"pin107", /* N43: GPIO0_5 (J2-PIN9) */
+			"pin127", /* E35: GPIO1_9 (J2-PIN5) */
+			"pin128"; /* G35: GPIO1_10 (J2-PIN7) */
+		bias-disable;
+	};
+
+	eth_phy0_pins: eth-phy0-pins {
+		pins =
+			"pin19", /* AN57: GPIO0_12 (ETH0_PHY_RST) */
+			"pin23"; /* AG59: GPIO1_0 (ETH0_PHY_INT) */
+		bias-pull-up;
+	};
+
+	eth_phy1_pins: eth-phy1-pins {
+		pins =
+			"pin26", /* AC59: GPIO1_3 (ETH1_PHY_RST) */
+			"pin27"; /* AC57: GPIO1_4 (ETH1_PHY_INT) */
+		bias-pull-up;
+	};
+
+	tacho1_pins: tacho1-pins {
+		pinmux = <PE2204_PINMUX(21, 1)>; /* AJ59: TACH1 */
+	};
+
+	pwm1_ch0_pins: pwm1-ch0-pins {
+		pinmux = <PE2204_PINMUX(24, 1)>; /* AG57: PWM2 */
+	};
+
+	uart1_pins: uart1-pins {
+		pinmux = <
+			PE2204_PINMUX(44, 0) /* AW51: UART1_RXD */
+			PE2204_PINMUX(45, 0) /* AU51: UART1_TXD */
+		>;
+	};
+
+	can0_pins: can0-pins {
+		pinmux = <
+			PE2204_PINMUX(50, 0) /* A41: CAN0_TX */
+			PE2204_PINMUX(51, 0) /* A43: CAN0_RX */
+		>;
+	};
+
+	mio0_pins: mio0-pins {
+		pinmux = <
+			PE2204_PINMUX(50, 5) /* A41: MIO0_A */
+			PE2204_PINMUX(51, 5) /* A43: MIO0_B */
+		>;
+	};
+
+	can1_pins: can1-pins {
+		pinmux = <
+			PE2204_PINMUX(52, 0) /* A45: CAN1_TX */
+			PE2204_PINMUX(53, 0) /* C45: CAN1_RX */
+		>;
+	};
+
+	mio1_pins: mio1-pins {
+		pinmux = <
+			PE2204_PINMUX(52, 5) /* A45: MIO1_A */
+			PE2204_PINMUX(53, 5) /* C45: MIO1_B */
+		>;
+	};
+
+	uart2_pins: uart2-pins {
+		pinmux = <
+			PE2204_PINMUX(54, 0) /* A47: UART2_RXD */
+			PE2204_PINMUX(55, 0) /* A49: UART2_TXD */
+		>;
+	};
+
+	mio2_pins: mio2-pins {
+		pinmux = <
+			PE2204_PINMUX(54, 5) /* A47: MIO2_A */
+			PE2204_PINMUX(55, 5) /* A49: MIO2_B */
+		>;
+	};
+
+	mio10_pins: mio10-pins {
+		pinmux = <
+			PE2204_PINMUX(56, 5) /* C49: MIO10_A */
+			PE2204_PINMUX(57, 5) /* A51: MIO10_B */
+		>;
+	};
+
+	spi2_pins: spi2-pins {
+		pinmux = <
+			PE2204_PINMUX(58, 0) /* A33: SPIM2_SCLK */
+			PE2204_PINMUX(59, 0) /* C33: SPIM2_TXD */
+			PE2204_PINMUX(60, 0) /* C31: SPIM2_RXD */
+			PE2204_PINMUX(61, 0) /* A31: SPIM2_CSN0 */
+		>;
+	};
+
+	spi0_pins: spi0-pins {
+		pinmux = <
+			PE2204_PINMUX(77, 2) /* W55: SPIM0_SCLK */
+			PE2204_PINMUX(78, 2) /* W53: SPIM0_TXD */
+			PE2204_PINMUX(79, 2) /* U55: SPIM0_RXD */
+			PE2204_PINMUX(80, 2) /* U53: SPIM0_CSN0 */
+			PE2204_PINMUX(81, 2) /* AE49: SPIM0_CSN1 */
+		>;
+	};
+
+	mio8_pins: mio8-pins {
+		pinmux = <
+			PE2204_PINMUX(85, 4) /* AA49: MIO8_A */
+			PE2204_PINMUX(86, 4) /* W49: MIO8_B */
+		>;
+	};
+
+	mio9_pins: mio9-pins {
+		pinmux = <
+			PE2204_PINMUX(87, 4) /* AA51: MIO9_A */
+			PE2204_PINMUX(88, 4) /* U49: MIO9_B */
+		>;
+	};
+
+	bt_pins: bt-pins {
+		pins =
+			"pin95", /* L59: GPIO5_8 (HOST_WAKE_BT) */
+			"pin96", /* N59: GPIO5_9 (BT_EN) */
+			"pin97"; /* C57: GPIO5_10 (BT_WAKE_HOST) */
+		bias-disable;
+	};
+
+	wifi_pwrseq_pins: wifi-pwrseq-pins {
+		pins = "pin101"; /* N41: GPIO5_14 (WIFI_PWREN) */
+		bias-disable;
+	};
+
+	uart0_pins: uart0-pins {
+		pinmux = <
+			PE2204_PINMUX(115, 4) /* J37: UART0_RXD */
+			PE2204_PINMUX(116, 4) /* J39: UART0_TXD */
+			PE2204_PINMUX(117, 4) /* G41: UART0_CTS_N */
+			PE2204_PINMUX(118, 4) /* E43: UART0_RTS_N */
+		>;
+	};
+
+	sysled_pins: sysled-pins {
+		pins = "pin126"; /* E37: GPIO1_8 (LED20) */
+		bias-disable;
+	};
+
+	uart3_pins: uart3-pins {
+		pinmux = <
+			PE2204_PINMUX(130, 2) /* L37: UART3_RXD */
+			PE2204_PINMUX(131, 2) /* N35: UART3_TXD */
+		>;
+	};
+
+	i2s0_pins: i2s0-pins {
+		pinmux = <
+			PE2204_PINMUX(132, 1) /* R51: I2S_MCLK */
+			PE2204_PINMUX(133, 1) /* R49: I2S_BCLK */
+			PE2204_PINMUX(134, 1) /* N51: I2S_LRCK */
+			PE2204_PINMUX(135, 0) /* N55: I2S_SDO0 */
+			PE2204_PINMUX(136, 0) /* L55: I2S_SDI0 */
+		>;
+	};
+
+	hp_det_pins: hp-det-pins {
+		pins = "pin143"; /* N49: GPIO2_11 (HP_DET) */
+		bias-pull-up;
+	};
+
+	mio14_pins: mio14-pins {
+		pinmux = <
+			PE2204_PINMUX(144, 6) /* L51: MIO14_A */
+			PE2204_PINMUX(145, 6) /* L49: MIO14_B */
+		>;
+	};
+
+	mio15_pins: mio15-pins {
+		pinmux = <
+			PE2204_PINMUX(146, 6) /* N53: MIO15_A */
+			PE2204_PINMUX(147, 6) /* J53: MIO15_B */
+		>;
+	};
+};
+
+&gpio0 {
+	gpio-line-names =
+		"J1-PIN36", "PCIE-WAKE-IN", "", "",
+		"SD0-CD", "J2-PIN9", "", "",
+		"", "", "", "",
+		"ETH0-PHY-RST", "MINIPCIE-PERST", "J1-PIN22", "MINIPCIE-WAKE";
+	status = "okay";
+};
+
+&gpio1 {
+	gpio-line-names =
+		"ETH0-PHY-INT", "J1-PIN32", "PWR-P5V-EN", "ETH1-PHY-RST",
+		"ETH1-PHY-INT", "J1-PIN18", "", "",
+		"SYS-LED", "J2-PIN5", "J2-PIN7", "J1-PIN15",
+		"J1-PIN13", "", "", "";
+	status = "okay";
+};
+
+&gpio2 {
+	gpio-line-names =
+		"J2-PIN3-I2S-MCLK", "J1-PIN12-I2S-BCLK", "J1-PIN35-I2S-LRCK", "",
+		"", "J1-PIN40-I2S-SDO1", "J1-PIN38-I2S-SDI1", "",
+		"J1-PIN33", "", "J1-PIN7", "HP-DET",
+		"", "", "", "";
+	status = "okay";
+};
+
+&gpio3 {
+	gpio-line-names =
+		"J1-PIN8-UART2-TXD", "J1-PIN11", "J1-PIN16", "",
+		"", "", "", "",
+		"", "", "", "",
+		"", "", "", "";
+	status = "okay";
+};
+
+&gpio4 {
+	gpio-line-names =
+		"", "", "", "",
+		"", "", "J1-PIN23-SPI0-SCLK", "J1-PIN19-SPI0-TXD",
+		"J1-PIN21-SPI0-RXD", "J1-PIN24-SPI0-CSN0", "J1-PIN26-SPI0-CSN1", "J1-PIN29",
+		"J1-PIN31", "J1-PIN37", "J1-PIN28-I2C8-SCL", "J1-PIN27-I2C8-SDA";
+	status = "okay";
+};
+
+&gpio5 {
+	gpio-line-names =
+		"", "", "", "",
+		"", "", "", "",
+		"HOST-WAKE-BT", "BT-EN", "BT-WAKE-HOST", "WIFI-WAKE-HOST",
+		"", "", "WIFI-PWREN", "";
+	status = "okay";
+};
+
+&watchdog0 {
+	status = "okay";
+};
+
+&watchdog1 {
+	status = "okay";
+};
+
+/* Routed to MiniPCIe slot J3 (PEU0 C1, x1 Gen3) */
+&pcie {
+	phytium,peu0-ports = <0x2>;
+	phytium,peu1-ports = <0x0>;
+	max-link-speed = <3>;
+	reset-gpios = <&gpio0 13 GPIO_ACTIVE_LOW>;
+	status = "okay";
+};
+
+/* Routed to MiniPCIe slot J3; disabled by default */
+&sata0 {
+	status = "disabled";
+};
+
+&serdes_psu0 {
+	status = "okay";
+};
+
+&serdes_psu1 {
+	status = "okay";
+};
+
+&serdes_gsd0 {
+	status = "okay";
+};
+
+&serdes_gsd1 {
+	status = "okay";
+};
+
+&usb3_0 {
+	status = "okay";
+};
+
+/* Routed to MiniPCIe slot J3; disabled by default */
+&usb3_1 {
+	status = "disabled";
+};
+
+/* PEU1 is unpopulated and powered off on Phytium Pi */
+&edac {
+	reg = <0x0 0x32b28000 0x0 0x1000>,
+	      <0x0 0x31400000 0x0 0x1000>;
+};
+
+&gdma {
+	status = "okay";
+};
+
+&macb0 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&eth_phy0_pins>;
+	phy-mode = "sgmii";
+	phy-handle = <&eth_phy0>;
+	status = "okay";
+
+	mdio {
+		#address-cells = <1>;
+		#size-cells = <0>;
+		reset-gpios = <&gpio0 12 GPIO_ACTIVE_LOW>;
+		reset-delay-us = <10000>;
+		reset-post-delay-us = <50000>;
+
+		eth_phy0: ethernet-phy@3 {
+			reg = <3>;
+			interrupts-extended = <&gpio1 0 IRQ_TYPE_LEVEL_LOW>;
+			motorcomm,auto-sleep-disabled;
+			motorcomm,keep-pll-enabled;
+		};
+	};
+};
+
+&macb1 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&eth_phy1_pins>;
+	phy-mode = "sgmii";
+	phy-handle = <&eth_phy1>;
+	status = "okay";
+
+	mdio {
+		#address-cells = <1>;
+		#size-cells = <0>;
+		reset-gpios = <&gpio1 3 GPIO_ACTIVE_LOW>;
+		reset-delay-us = <10000>;
+		reset-post-delay-us = <50000>;
+
+		eth_phy1: ethernet-phy@3 {
+			reg = <3>;
+			interrupts-extended = <&gpio1 4 IRQ_TYPE_LEVEL_LOW>;
+			motorcomm,auto-sleep-disabled;
+			motorcomm,keep-pll-enabled;
+		};
+	};
+};
+
+&dc0 {
+	status = "okay";
+};
+
+&dc0_dp0 {
+	dp0_out: endpoint {
+		remote-endpoint = <&hdmi_con_in>;
+	};
+};
+
+&i2s0 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&i2s0_pins>;
+	status = "okay";
+};
+
+&i2s_dp0 {
+	status = "okay";
+};
+
+/* J17 QSPI NOR Flash is unpopulated by default */
+&qspi0 {
+	status = "disabled";
+
+	flash@0 {
+		compatible = "jedec,spi-nor";
+		reg = <0>;
+		spi-rx-bus-width = <4>;
+		spi-max-frequency = <50000000>;
+	};
+};
+
+&spi0 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&spi0_pins>;
+	status = "okay";
+};
+
+/* Routed to MiniPCIe slot J3; disabled by default */
+&spi2 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&spi2_pins>;
+	status = "disabled";
+};
+
+&mmc0 {
+	bus-width = <4>;
+	max-frequency = <50000000>;
+	cap-sd-highspeed;
+	no-mmc;
+	broken-cd;
+	status = "okay";
+};
+
+&mmc1 {
+	bus-width = <4>;
+	max-frequency = <50000000>;
+	cap-sdio-irq;
+	cap-sd-highspeed;
+	no-mmc;
+	no-sd;
+	non-removable;
+	mmc-pwrseq = <&wifi_pwrseq>;
+	status = "okay";
+};
+
+/* Optional PWM on 40-pin header J1 pin 32; disabled by default */
+&pwm1 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&pwm1_ch0_pins>;
+	status = "disabled";
+};
+
+/* Optional tachometer on 40-pin header J1 pin 22; disabled by default */
+&tacho1 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&tacho1_pins>;
+	status = "disabled";
+};
+
+/* Dedicated PE2204 general-purpose timer channels (16-37 are timer-only) */
+&timer16 {
+	status = "okay";
+};
+
+&timer17 {
+	status = "okay";
+};
+
+&uart0 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&uart0_pins>;
+	uart-has-rtscts;
+	status = "okay";
+
+	bluetooth {
+		compatible = "realtek,rtl8821cs-bt", "realtek,rtl8723bs-bt";
+		pinctrl-names = "default";
+		pinctrl-0 = <&bt_pins>;
+		device-wake-gpios = <&gpio5 8 GPIO_ACTIVE_HIGH>;
+		enable-gpios = <&gpio5 9 GPIO_ACTIVE_HIGH>;
+		host-wake-gpios = <&gpio5 10 GPIO_ACTIVE_HIGH>;
+	};
+};
+
+&uart1 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&uart1_pins>;
+	status = "okay";
+};
+
+&uart2 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&uart2_pins>;
+	status = "okay";
+};
+
+/* Routed to MiniPCIe slot J3; disabled by default */
+&uart3 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&uart3_pins>;
+	status = "disabled";
+};
+
+&can0 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&can0_pins>;
+	status = "okay";
+};
+
+/* Shared with MIO1 (I2C1) on J1 pins 3/5; disabled while I2C1 is active */
+&can1 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&can1_pins>;
+	status = "disabled";
+};
+
+&rng0 {
+	status = "okay";
+};
+
+&vpu0 {
+	status = "okay";
+};
+
+&pcie_dma0 {
+	status = "okay";
+};

@@ -1,0 +1,19 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * DT overlay enabling MiniPCIe slot J3 (SMMUv3, PCIe, and UART3).
+ */
+
+/dts-v1/;
+/plugin/;
+
+&smmu {
+	status = "okay";
+};
+
+&pcie {
+	status = "okay";
+};
+
+&uart3 {
+	status = "okay";
+};

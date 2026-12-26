@@ -1,0 +1,11 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * DT overlay enabling PWM1 channel 0 on 40-pin header J1 pin 32.
+ */
+
+/dts-v1/;
+/plugin/;
+
+&pwm1 {
+	status = "okay";
+};
