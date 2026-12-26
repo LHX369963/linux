@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/media/phytium,pe2204-vpu.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Phytium PE2204 Imagination D5500 Video Decoder (PVDEC)
+
+maintainers:
+  - Harry Bit <idleassetsd@gmail.com>
+
+description:
+  Imagination D5500 (VXD/PVDEC) hardware video decoder integrated in the
+  Phytium PE2204 SoC.
+
+properties:
+  compatible:
+    const: phytium,pe2204-vpu
+
+  reg:
+    maxItems: 1
+
+  interrupts:
+    maxItems: 1
+
+required:
+  - compatible
+  - reg
+  - interrupts
+
+additionalProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/interrupt-controller/arm-gic.h>
+
+    soc {
+        #address-cells = <2>;
+        #size-cells = <2>;
+
+        video-decoder@32b00000 {
+            compatible = "phytium,pe2204-vpu";
+            reg = <0x0 0x32b00000 0x0 0x20000>;
+            interrupts = <GIC_SPI 12 IRQ_TYPE_LEVEL_HIGH>;
+        };
+    };
+...

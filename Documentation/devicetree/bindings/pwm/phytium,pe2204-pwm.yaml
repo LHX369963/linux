@@ -1,0 +1,85 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/pwm/phytium,pe2204-pwm.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Phytium PE2204 PWM Controller
+
+maintainers:
+  - Harry Bit <idleassetsd@gmail.com>
+
+allOf:
+  - $ref: pwm.yaml#
+
+properties:
+  compatible:
+    const: phytium,pe2204-pwm
+
+  reg:
+    maxItems: 1
+
+  interrupts:
+    maxItems: 1
+
+  clocks:
+    maxItems: 1
+
+  resets:
+    maxItems: 1
+
+  "#pwm-cells":
+    const: 3
+
+  phytium,cntmod-updown:
+    type: boolean
+    description: Use symmetric up-down counting mode instead of modulo up-counting.
+
+  phytium,db-rising-delay-ns:
+    maximum: 1000000
+    description: Complementary dead-band rising-edge delay in nanoseconds.
+
+  phytium,db-falling-delay-ns:
+    maximum: 1000000
+    description: Complementary dead-band falling-edge delay in nanoseconds.
+
+  phytium,db-polarity:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    enum: [0, 1, 2, 3]
+    default: 0
+    description: Dead-band output polarity inversion mode (DB_CTRL.POLSEL).
+
+  phytium,lsd-syscon:
+    $ref: /schemas/types.yaml#/definitions/phandle-array
+    items:
+      - items:
+          - description: Phandle to the PE2204 LSD syscon node.
+          - description: PWM controller index (0..7) in LSD PWM sync register.
+    description:
+      Phandle and bit index in the PE2204 Low-Speed Subsystem (LSD) PWM
+      synchronization register.
+
+required:
+  - compatible
+  - reg
+  - clocks
+
+unevaluatedProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/interrupt-controller/arm-gic.h>
+
+    soc {
+        #address-cells = <2>;
+        #size-cells = <2>;
+
+        pwm@2804b000 {
+            compatible = "phytium,pe2204-pwm";
+            reg = <0x0 0x2804b000 0x0 0x1000>;
+            interrupts = <GIC_SPI 174 IRQ_TYPE_LEVEL_HIGH>;
+            clocks = <&sysclk_50mhz>;
+            #pwm-cells = <3>;
+        };
+    };
+...

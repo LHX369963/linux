@@ -1,0 +1,74 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/dma/phytium,pe2204-gdma.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Phytium PE2204 General DMA (GDMA) Controller
+
+maintainers:
+  - Harry Bit <idleassetsd@gmail.com>
+
+description:
+  Phytium PE2204 general-purpose memory-to-memory direct memory access
+  controller supporting up to 16 independent channels.
+
+allOf:
+  - $ref: dma-controller.yaml#
+
+properties:
+  compatible:
+    const: phytium,pe2204-gdma
+
+  reg:
+    maxItems: 1
+
+  interrupts:
+    maxItems: 1
+
+  clocks:
+    maxItems: 1
+
+  resets:
+    maxItems: 1
+
+  "#dma-cells":
+    const: 1
+
+  dma-channels:
+    minimum: 1
+    maximum: 16
+    default: 16
+
+  phytium,max-outstanding:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    minimum: 1
+    maximum: 16
+    default: 16
+    description: Maximum number of outstanding AXI transactions.
+
+required:
+  - compatible
+  - reg
+  - interrupts
+
+unevaluatedProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/interrupt-controller/arm-gic.h>
+
+    soc {
+        #address-cells = <2>;
+        #size-cells = <2>;
+
+        dma-controller@32b34000 {
+            compatible = "phytium,pe2204-gdma";
+            reg = <0x0 0x32b34000 0x0 0x1000>;
+            interrupts = <GIC_SPI 234 IRQ_TYPE_LEVEL_HIGH>;
+            #dma-cells = <1>;
+            dma-channels = <16>;
+            phytium,max-outstanding = <16>;
+        };
+    };
+...

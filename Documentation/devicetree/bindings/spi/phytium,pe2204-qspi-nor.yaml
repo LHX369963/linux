@@ -1,0 +1,67 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/spi/phytium,pe2204-qspi-nor.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Phytium Quad Serial Peripheral Interface (QSPI) Controller
+
+maintainers:
+  - Harry Bit <idleassetsd@gmail.com>
+
+allOf:
+  - $ref: spi-controller.yaml#
+
+properties:
+  compatible:
+    const: phytium,pe2204-qspi-nor
+
+  reg:
+    items:
+      - description: QSPI controller registers
+      - description: Direct memory-mapped flash window
+
+  reg-names:
+    items:
+      - const: qspi
+      - const: qspi_mm
+
+  clocks:
+    maxItems: 1
+
+  phytium,no-direct-mapping:
+    type: boolean
+    description: Disable direct memory-mapped flash access and use command port.
+
+required:
+  - compatible
+  - reg
+  - reg-names
+  - clocks
+
+unevaluatedProperties: false
+
+examples:
+  - |
+    soc {
+        #address-cells = <2>;
+        #size-cells = <2>;
+
+        spi@28008000 {
+            compatible = "phytium,pe2204-qspi-nor";
+            reg = <0x0 0x28008000 0x0 0x1000>,
+                  <0x0 0x00000000 0x0 0x10000000>;
+            reg-names = "qspi", "qspi_mm";
+            clocks = <&sysclk_300mhz>;
+            #address-cells = <1>;
+            #size-cells = <0>;
+
+            flash@0 {
+                compatible = "jedec,spi-nor";
+                reg = <0>;
+                spi-rx-bus-width = <4>;
+                spi-max-frequency = <25000000>;
+            };
+        };
+    };
+...

@@ -3463,6 +3463,56 @@ S:	Maintained
 W:	http://www.digriz.org.uk/ts78xx/kernel
 F:	arch/arm/mach-orion5x/ts78xx-*
 
+ARM/PHYTIUM PE2204 ARCHITECTURE
+M:	Harry Bit <idleassetsd@gmail.com>
+L:	linux-arm-kernel@lists.infradead.org (moderated for non-subscribers)
+S:	Maintained
+F:	Documentation/devicetree/bindings/arm/phytium.yaml
+F:	Documentation/devicetree/bindings/display/phytium,pe2204-dc.yaml
+F:	Documentation/devicetree/bindings/dma/phytium,pe2204-ddma.yaml
+F:	Documentation/devicetree/bindings/dma/phytium,pe2204-gdma.yaml
+F:	Documentation/devicetree/bindings/dma/phytium,pe2204-pcie-dma.yaml
+F:	Documentation/devicetree/bindings/edac/phytium,pe2204-edac.yaml
+F:	Documentation/devicetree/bindings/gpio/phytium,pe2204-gpio.yaml
+F:	Documentation/devicetree/bindings/hwlock/phytium,pe2204-hwspinlock.yaml
+F:	Documentation/devicetree/bindings/hwmon/phytium,pe2204-tacho.yaml
+F:	Documentation/devicetree/bindings/mailbox/phytium,pe2204-mbox.yaml
+F:	Documentation/devicetree/bindings/media/phytium,pe2204-vpu.yaml
+F:	Documentation/devicetree/bindings/mfd/phytium,pe2204-lsd.yaml
+F:	Documentation/devicetree/bindings/mfd/phytium,pe2204-mio.yaml
+F:	Documentation/devicetree/bindings/mmc/phytium,pe2204-dw-mshc.yaml
+F:	Documentation/devicetree/bindings/net/can/phytium,pe2204-canfd.yaml
+F:	Documentation/devicetree/bindings/pci/phytium,pe2204-pcie-host.yaml
+F:	Documentation/devicetree/bindings/phy/phytium,pe2204-serdes.yaml
+F:	Documentation/devicetree/bindings/pinctrl/phytium,pe2204-pinctrl.yaml
+F:	Documentation/devicetree/bindings/pwm/phytium,pe2204-pwm.yaml
+F:	Documentation/devicetree/bindings/reset/phytium,pe2204-reset.yaml
+F:	Documentation/devicetree/bindings/rng/phytium,pe2204-rng.yaml
+F:	Documentation/devicetree/bindings/sound/phytium,pe2204-i2s.yaml
+F:	Documentation/devicetree/bindings/spi/phytium,pe2204-qspi-nor.yaml
+F:	Documentation/devicetree/bindings/timer/phytium,pe2204-timer.yaml
+F:	arch/arm64/boot/dts/phytium/
+F:	arch/arm64/configs/phytiumpi_defconfig
+F:	drivers/char/hw_random/phytium-rng.c
+F:	drivers/clocksource/timer-phytium.c
+F:	drivers/dma/phytium/
+F:	drivers/edac/phytium_edac.c
+F:	drivers/gpio/gpio-phytium.c
+F:	drivers/gpu/drm/phytium/
+F:	drivers/hwmon/tacho-phytium.c
+F:	drivers/hwspinlock/phytium_hwspinlock.c
+F:	drivers/mailbox/phytium_mailbox.c
+F:	drivers/mfd/phytium-mio.c
+F:	drivers/mmc/host/dw_mmc-phytium.c
+F:	drivers/net/can/phytium_can.c
+F:	drivers/pci/controller/plda/pcie-phytium-host.c
+F:	drivers/phy/phy-phytium-pe2204.c
+F:	drivers/pinctrl/pinctrl-pe2204.c
+F:	drivers/pwm/pwm-phytium.c
+F:	drivers/spi/spi-phytium-qspi.c
+F:	include/dt-bindings/pinctrl/phytium,pe2204-pinctrl.h
+F:	sound/soc/dwc/dwc-phytium.c
+
 ARM/QUALCOMM CHROMEBOOK SUPPORT
 R:	cros-qcom-dts-watchers@chromium.org
 F:	arch/arm64/boot/dts/qcom/sc7180*
@@ -13020,6 +13070,12 @@ M:	Paul Burton <paulburton@kernel.org>
 S:	Maintained
 F:	Documentation/devicetree/bindings/auxdisplay/img,ascii-lcd.yaml
 F:	drivers/auxdisplay/img-ascii-lcd.c
+
+IMGTEC D5500 VXD VIDEO DECODER DRIVER
+M:	Harry Bit <idleassetsd@gmail.com>
+L:	linux-media@vger.kernel.org
+S:	Maintained
+F:	drivers/media/platform/imagination/pvdec/
 
 IMGTEC JPEG ENCODER DRIVER
 M:	Devarsh Thakkar <devarsht@ti.com>

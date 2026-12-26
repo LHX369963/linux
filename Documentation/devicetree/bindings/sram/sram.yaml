@@ -34,6 +34,7 @@ properties:
         - nvidia,tegra186-sysram
         - nvidia,tegra194-sysram
         - nvidia,tegra234-sysram
+        - phytium,pe2204-sram-ns
         - qcom,eliza-imem
         - qcom,glymur-imem
         - qcom,hawi-imem

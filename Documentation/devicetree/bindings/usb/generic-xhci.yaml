@@ -24,6 +24,7 @@ properties:
               - axiado,ax3005-xhci
               - marvell,armada3700-xhci
               - marvell,armada-8k-xhci
+              - phytium,pe2204-xhci
           - const: generic-xhci
       - description: Broadcom SoCs with power domains
         items:

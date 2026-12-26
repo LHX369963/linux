@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/phy/phytium,pe2204-serdes.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Phytium PE2204 Multi-Protocol SerDes PHY
+
+maintainers:
+  - Harry Bit <idleassetsd@gmail.com>
+
+description: |
+  Phytium PE2204 integrates four single-lane SerDes PHY blocks: PSU0/PSU1
+  (PCIe / SATA / USB3) and GSD0/GSD1 (SGMII / 2500BASE-X / USXGMII).
+
+properties:
+  compatible:
+    enum:
+      - phytium,pe2204-psu0-phy
+      - phytium,pe2204-psu1-phy
+      - phytium,pe2204-gsd0-phy
+      - phytium,pe2204-gsd1-phy
+
+  reg:
+    maxItems: 1
+
+  "#phy-cells":
+    const: 0
+
+required:
+  - compatible
+  - reg
+  - "#phy-cells"
+
+additionalProperties: false
+
+examples:
+  - |
+    soc {
+        #address-cells = <2>;
+        #size-cells = <2>;
+
+        phy@31b00000 {
+            compatible = "phytium,pe2204-psu0-phy";
+            reg = <0x0 0x31b00000 0x0 0x50000>;
+            #phy-cells = <0>;
+        };
+    };
+...

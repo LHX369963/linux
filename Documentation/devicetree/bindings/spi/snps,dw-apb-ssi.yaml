@@ -60,6 +60,18 @@ allOf:
       required:
         - clock-names
 
+  - if:
+      properties:
+        compatible:
+          contains:
+            const: phytium,pe2204-spi
+    then:
+      properties:
+        reg:
+          maxItems: 1
+        num-cs:
+          maximum: 4
+
 properties:
   compatible:
     oneOf:
@@ -98,6 +110,8 @@ properties:
         const: intel,mountevans-imc-ssi
       - description: AMD Pensando Elba SoC SPI Controller
         const: amd,pensando-elba-spi
+      - description: Phytium PE2204 SoC SPI Controller
+        const: phytium,pe2204-spi
       - description: Canaan Kendryte K210 SoS SPI Controller
         const: canaan,k210-spi
       - description: StarFive JHB100 SoC SPI Flash Controller

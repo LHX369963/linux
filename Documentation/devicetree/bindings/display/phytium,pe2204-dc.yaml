@@ -1,0 +1,103 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/display/phytium,pe2204-dc.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Phytium PE2204 Display Controller
+
+maintainers:
+  - Harry Bit <idleassetsd@gmail.com>
+
+properties:
+  compatible:
+    const: phytium,pe2204-dc
+
+  reg:
+    maxItems: 1
+
+  interrupts:
+    maxItems: 1
+
+  clocks:
+    maxItems: 1
+
+  resets:
+    maxItems: 1
+
+  iommus:
+    maxItems: 1
+
+  "#sound-dai-cells":
+    const: 0
+
+  ports:
+    $ref: /schemas/graph.yaml#/properties/ports
+
+    properties:
+      port@0:
+        $ref: /schemas/graph.yaml#/properties/port
+        description: DisplayPort 0 video output port.
+
+      port@1:
+        $ref: /schemas/graph.yaml#/properties/port
+        description: DisplayPort 1 video output port.
+
+      port@2:
+        $ref: /schemas/graph.yaml#/properties/port
+        description: DisplayPort 0 I2S audio input port.
+
+      port@3:
+        $ref: /schemas/graph.yaml#/properties/port
+        description: DisplayPort 1 I2S audio input port.
+
+    unevaluatedProperties: false
+
+required:
+  - compatible
+  - reg
+  - interrupts
+  - ports
+
+additionalProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/interrupt-controller/arm-gic.h>
+
+    soc {
+        #address-cells = <2>;
+        #size-cells = <2>;
+
+        display-controller@32000000 {
+            compatible = "phytium,pe2204-dc";
+            reg = <0x0 0x32000000 0x0 0x8000>;
+            interrupts = <GIC_SPI 44 IRQ_TYPE_LEVEL_HIGH>;
+            #sound-dai-cells = <0>;
+
+            ports {
+                #address-cells = <1>;
+                #size-cells = <0>;
+
+                port@0 {
+                    reg = <0>;
+
+                    dp0_out: endpoint {
+                        remote-endpoint = <&hdmi_con_in>;
+                    };
+                };
+            };
+        };
+    };
+
+    hdmi-connector {
+        compatible = "hdmi-connector";
+        type = "a";
+
+        port {
+            hdmi_con_in: endpoint {
+                remote-endpoint = <&dp0_out>;
+            };
+        };
+    };
+...

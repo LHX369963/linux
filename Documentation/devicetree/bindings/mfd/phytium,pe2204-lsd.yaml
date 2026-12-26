@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/mfd/phytium,pe2204-lsd.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Phytium PE2204 Low-Speed Domain (LSD) System Control Block
+
+maintainers:
+  - Harry Bit <idleassetsd@gmail.com>
+
+description:
+  Shared system control registers for the Low-Speed Domain (LSD) on Phytium
+  PE2204 SoCs, providing PWM time-base synchronization and high-address
+  routing control for NAND and SD/MMC peripherals.
+
+properties:
+  compatible:
+    items:
+      - const: phytium,pe2204-lsd-syscon
+      - const: syscon
+
+  reg:
+    maxItems: 1
+
+required:
+  - compatible
+  - reg
+
+additionalProperties: false
+
+examples:
+  - |
+    soc {
+        #address-cells = <2>;
+        #size-cells = <2>;
+
+        syscon@2807e020 {
+            compatible = "phytium,pe2204-lsd-syscon", "syscon";
+            reg = <0x0 0x2807e020 0x0 0xe0>;
+        };
+    };
+...

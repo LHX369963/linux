@@ -1,0 +1,48 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/reset/phytium,pe2204-reset.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Phytium PE2204 Peripheral Reset Controller
+
+maintainers:
+  - Harry Bit <idleassetsd@gmail.com>
+
+description: |
+  Active-low peripheral reset register block on Phytium PE2204 SoCs,
+  indexed by hardware register bit offset:
+    0..1   - MMC0..MMC1 controller resets (offset 0x00, bits 0..1)
+    28..30 - PWM0, PWM1, and LSD resets (offset 0x00, bits 28..30)
+    48..63 - MIO0..MIO15 peripheral resets (offset 0x04, bits 16..31)
+
+properties:
+  compatible:
+    const: phytium,pe2204-reset
+
+  reg:
+    maxItems: 1
+
+  "#reset-cells":
+    const: 1
+
+required:
+  - compatible
+  - reg
+  - "#reset-cells"
+
+additionalProperties: false
+
+examples:
+  - |
+    soc {
+        #address-cells = <2>;
+        #size-cells = <2>;
+
+        reset-controller@2807e000 {
+            compatible = "phytium,pe2204-reset";
+            reg = <0x0 0x2807e000 0x0 0x8>;
+            #reset-cells = <1>;
+        };
+    };
+...

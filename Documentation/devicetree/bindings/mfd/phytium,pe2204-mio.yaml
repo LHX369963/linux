@@ -1,0 +1,104 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/mfd/phytium,pe2204-mio.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Phytium PE2204 Multi-function I/O (MIO) Wrapper
+
+maintainers:
+  - Harry Bit <idleassetsd@gmail.com>
+
+description:
+  The Phytium PE2204 Multi-function I/O (MIO) block embeds an I2C/SMBus
+  controller and a PL011-compatible UART sharing a dedicated peripheral
+  window. Only one protocol child node may be enabled at a time; the wrapper
+  programs the active protocol in the MIO function-selection register and
+  exposes a reset line to the active child controller that preserves the
+  protocol selection across peripheral resets.
+
+properties:
+  compatible:
+    const: phytium,pe2204-mio
+
+  reg:
+    maxItems: 1
+
+  resets:
+    maxItems: 1
+
+  "#reset-cells":
+    const: 0
+
+  "#address-cells":
+    const: 1
+
+  "#size-cells":
+    const: 1
+
+  ranges:
+    description:
+      Maps the 4 KiB peripheral register window of the active child controller.
+    items:
+      maxItems: 4
+
+patternProperties:
+  "^i2c@[0-9a-f]+$":
+    type: object
+    $ref: /schemas/i2c/snps,designware-i2c.yaml#
+    description: Child DesignWare-compatible I2C/SMBus controller node.
+
+  "^serial@[0-9a-f]+$":
+    type: object
+    $ref: /schemas/serial/pl011.yaml#
+    description: Child PL011 UART controller node.
+
+required:
+  - compatible
+  - reg
+  - "#reset-cells"
+  - "#address-cells"
+  - "#size-cells"
+  - ranges
+
+additionalProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/interrupt-controller/arm-gic.h>
+
+    soc {
+        #address-cells = <2>;
+        #size-cells = <2>;
+
+        mio1: mio@28017000 {
+            compatible = "phytium,pe2204-mio";
+            reg = <0x0 0x28017000 0x0 0x1000>;
+            resets = <&reset0 49>;
+            #reset-cells = <0>;
+            #address-cells = <1>;
+            #size-cells = <1>;
+            ranges = <0x0 0x0 0x28016000 0x1000>;
+
+            i2c@0 {
+                compatible = "phytium,pe2204-i2c", "snps,designware-i2c";
+                reg = <0x0 0x1000>;
+                interrupts = <GIC_SPI 93 IRQ_TYPE_LEVEL_HIGH>;
+                clocks = <&sysclk_50mhz>;
+                resets = <&mio1>;
+                #address-cells = <1>;
+                #size-cells = <0>;
+            };
+
+            serial@0 {
+                compatible = "arm,pl011", "arm,primecell";
+                reg = <0x0 0x1000>;
+                interrupts = <GIC_SPI 93 IRQ_TYPE_LEVEL_HIGH>;
+                clocks = <&sysclk_50mhz>, <&sysclk_50mhz>;
+                clock-names = "uartclk", "apb_pclk";
+                resets = <&mio1>;
+                status = "disabled";
+            };
+        };
+    };
+...

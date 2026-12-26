@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/hwlock/phytium,pe2204-hwspinlock.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Phytium PE2204 Hardware Spinlock Controller
+
+maintainers:
+  - Harry Bit <idleassetsd@gmail.com>
+
+description:
+  Hardware spinlock unit on Phytium PE2204 SoCs providing atomic hardware
+  semaphores for inter-processor synchronization across heterogeneous CPU
+  clusters and management cores.
+
+properties:
+  compatible:
+    const: phytium,pe2204-hwspinlock
+
+  reg:
+    maxItems: 1
+
+  "#hwlock-cells":
+    const: 1
+
+required:
+  - compatible
+  - reg
+  - "#hwlock-cells"
+
+additionalProperties: false
+
+examples:
+  - |
+    soc {
+        #address-cells = <2>;
+        #size-cells = <2>;
+
+        hwlock@32b36000 {
+            compatible = "phytium,pe2204-hwspinlock";
+            reg = <0x0 0x32b36000 0x0 0x1000>;
+            #hwlock-cells = <1>;
+        };
+    };
+...

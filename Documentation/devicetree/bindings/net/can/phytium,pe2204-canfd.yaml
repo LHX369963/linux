@@ -1,0 +1,56 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/net/can/phytium,pe2204-canfd.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Phytium CAN / CAN-FD Controller
+
+maintainers:
+  - Harry Bit <idleassetsd@gmail.com>
+
+allOf:
+  - $ref: can-controller.yaml#
+
+properties:
+  compatible:
+    const: phytium,pe2204-canfd
+
+  reg:
+    maxItems: 1
+
+  interrupts:
+    maxItems: 1
+
+  clocks:
+    maxItems: 1
+
+  clock-names:
+    const: can_clk
+
+required:
+  - compatible
+  - reg
+  - interrupts
+  - clocks
+  - clock-names
+
+unevaluatedProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/interrupt-controller/arm-gic.h>
+
+    soc {
+        #address-cells = <2>;
+        #size-cells = <2>;
+
+        can@2800a000 {
+            compatible = "phytium,pe2204-canfd";
+            reg = <0x0 0x2800a000 0x0 0x1000>;
+            interrupts = <GIC_SPI 81 IRQ_TYPE_LEVEL_HIGH>;
+            clocks = <&sysclk_200mhz>;
+            clock-names = "can_clk";
+        };
+    };
+...

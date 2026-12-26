@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/dma/phytium,pe2204-pcie-dma.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Phytium PE2204 PCIe Controller Built-in DMA Engine
+
+maintainers:
+  - Harry Bit <idleassetsd@gmail.com>
+
+description:
+  Phytium PE2204 PEU0 PCIe controller built-in DMA engine providing 2
+  independent 64-bit cache-coherent AXI-to-AXI memory-to-memory DMA channels.
+  This node applies only when PEU0 operates in Root Complex mode; its register
+  window overlaps the PCIe Endpoint controller window, so the two nodes are
+  mutually exclusive.
+
+properties:
+  $nodename:
+    pattern: "^dma-controller(@.*)?$"
+
+  compatible:
+    const: phytium,pe2204-pcie-dma
+
+  reg:
+    maxItems: 1
+
+  "#dma-cells":
+    const: 1
+
+  dma-channels:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Number of DMA channels supported by the controller.
+    const: 2
+
+  dma-coherent: true
+
+required:
+  - compatible
+  - reg
+
+additionalProperties: false
+
+examples:
+  - |
+    dma-controller@31000400 {
+        compatible = "phytium,pe2204-pcie-dma";
+        reg = <0x31000400 0x100>;
+        #dma-cells = <1>;
+        dma-channels = <2>;
+        dma-coherent;
+    };
+...

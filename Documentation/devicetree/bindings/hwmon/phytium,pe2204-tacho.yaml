@@ -1,0 +1,72 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/hwmon/phytium,pe2204-tacho.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Phytium PE2204 Fan Tachometer
+
+maintainers:
+  - Harry Bit <idleassetsd@gmail.com>
+
+description:
+  Phytium PE2204 hardware fan tachometer supporting configurable
+  edge detection and anti-jitter debounce filtering.
+
+allOf:
+  - $ref: hwmon-common.yaml#
+  - $ref: fan-common.yaml#
+
+properties:
+  compatible:
+    const: phytium,pe2204-tacho
+
+  reg:
+    maxItems: 1
+
+  interrupts:
+    maxItems: 1
+
+  clocks:
+    maxItems: 1
+
+  pulses-per-revolution:
+    default: 2
+
+  phytium,edge-mode:
+    $ref: /schemas/types.yaml#/definitions/string
+    enum: [rising, falling, both]
+    default: rising
+    description: Tachometer input capture edge polarity.
+
+  phytium,debounce-level:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    enum: [0, 1, 2, 3]
+    default: 0
+    description: Input anti-jitter debounce filter level.
+
+required:
+  - compatible
+  - reg
+  - clocks
+
+unevaluatedProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/interrupt-controller/arm-gic.h>
+
+    soc {
+        #address-cells = <2>;
+        #size-cells = <2>;
+
+        tachometer@28055000 {
+            compatible = "phytium,pe2204-tacho";
+            reg = <0x0 0x28055000 0x0 0x1000>;
+            interrupts = <GIC_SPI 195 IRQ_TYPE_LEVEL_HIGH>;
+            clocks = <&sysclk_50mhz>;
+            phytium,edge-mode = "rising";
+            phytium,debounce-level = <2>;
+        };
+    };
+...
